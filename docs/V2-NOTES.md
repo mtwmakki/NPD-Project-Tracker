@@ -192,10 +192,12 @@ data change, every 5 minutes, and a hidden tab keeps checking the Sheet once a m
 pausing). "Send a test alert" shows one straight away. The on/off choice, the sent list and the seen list are kept on
 this device (localStorage: npd2-dnotify, npd2-dn-sent, npd2-dn-seen:<uid>).
 Weekly project report: the Projects PDF button opens a filter window first (company, status, classification, critical
-only, customer; the last choice is remembered on this device, localStorage: npd2-repfilt). The PDF is A4 landscape with the
+only, customer; the last choice is remembered on this device, localStorage: npd2-repfilt). The report opens in its own
+window ("Save as PDF / Print", like the Gantt's PDF exports), laid out for A4 landscape: headers and numbers in Archivo
+SemiExpanded SemiBold (fonts/, SIL OFL), text in Geist, codes in Geist Mono; with the
 TPAC logo, one section per company (Combi-Pack, Super Uniart, then any other factory, then "No factory set"), each starting
 on a new page. Each section: project count (and by classification), OTR, health of open projects, expected turnover and
-critical projects as tiles; the critical projects with their reason; then every project, critical first, then late / at
+critical projects in one summary strip; the critical projects with their reason; then every project, critical first, then late / at
 risk / on track, each by delivery date. Long lists carry on to the next page with the header repeated.
 - Health and OTR come from the Gantt: the Gantt keeps one row on the Sheet's Gantt tab (key `npd-summary`) with each
   project's dashboard health, weekly performance and OTR. V2 reads it after each data load (at most every 2 minutes;

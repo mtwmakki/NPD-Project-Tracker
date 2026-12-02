@@ -4504,7 +4504,7 @@ function formReport(){
   const clsOpts = [...PROJ_CLASS, ...[...new Set(ps.map(p => p.classification || 'new-mold'))].filter(c => !CLASS_LABELS[c]).map(c => [c, c])];
   const keep = (vals, opts) => (vals || opts.map(o => o[0])).filter(v => opts.some(o => o[0] === v));
   const facOpts = facs.map(f => [f, f || 'No factory set', `${cnt(p => facOf(p) === f && !isClosedProj(p))} active`]);
-  openForm({ eyebrow: 'Weekly report', title: 'Projects report (PDF)', submit: 'Download PDF',
+  openForm({ eyebrow: 'Weekly report', title: 'Projects report (PDF)', submit: 'Open report',
     fields: [
       {k:'fac', label:'Company', type:'checks', value: keep(D.fac, facOpts), options: facOpts, hint:'Each company gets its own section, starting on a new page.'},
       {k:'st', label:'Status', type:'checks', value: keep(D.st, REP_ST), options: REP_ST},
@@ -4520,7 +4520,7 @@ function formReport(){
       const n = DB.data.projects.filter(p => repMatch(p, F)).length;
       if (!n) return {_: 'No projects match these filters.'};
       store.set('npd2-repfilt', JSON.stringify(F));
-      setTimeout(() => exportWeeklyPDF(F), 80);
+      const win = repWindow(); if (win) setTimeout(() => exportWeeklyPDF(F, win), 30);
     } });
 }
 const isoWeek = iso => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); const w1 = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d - w1) / 864e5 - 3 + (w1.getDay() + 6) % 7) / 7); };
@@ -4529,101 +4529,125 @@ function repSort(list){
   const by = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   return list.map(p => ({p, h: repHealth(p)})).sort((a, b) => (b.p.critical && !isClosedProj(b.p) ? 1 : 0) - (a.p.critical && !isClosedProj(a.p) ? 1 : 0) || a.h.rank - b.h.rank || by(a.p.deliveryDate || '9', b.p.deliveryDate || '9') || by(a.p.name || '', b.p.name || ''));
 }
-function repDelivery(p, today){
-  if (!p.deliveryDate) return 'Not set';
-  const wd = workDaysBetween(today, p.deliveryDate), mv = deliveryMoves(p), last = mv[mv.length - 1];
-  return `${pdfDay(p.deliveryDate)}${isClosedProj(p) ? '' : wd < 0 ? `\n${-wd} working day${wd === -1 ? '' : 's'} late` : wd === 0 ? '\nDue today' : `\n${wd} working days left`}`
-    + (mv.length ? `\nFirst agreed ${pdfDay(deliveryFirst(p))}\nMoved ${mv.length}x, last on ${pdfDay(last.on)}${last.why ? ': ' + last.why : ''}` : '');
+/* The report opens in its own window, laid out for A4 landscape in the Geist font like the Gantt's PDF exports:
+   "Save as PDF / Print" in the bar at the top. Built as HTML so the type and spacing match the Gantt exactly. */
+function repWindow(){
+  const w = window.open('', '_blank', 'width=1180,height=860');
+  if (!w){ toast('Pop-up blocked. Allow pop-ups for this site, then try again.', {icon:'x'}); return null; }
+  try { w.document.write('<!DOCTYPE html><title>Preparing the weekly report…</title><body style="font:15px system-ui,sans-serif;color:#5F6B78;display:grid;place-items:center;height:90vh">Preparing the weekly report…</body>'); w.document.close(); } catch(e){}
+  return w;
 }
-function repNext(p, today){
-  if (isClosedProj(p)) return 'Completed';
-  if (p.status === 'on-hold') return `On hold${p.kivComment ? '\n' + p.kivComment : ''}`;
-  const na = nextAction(p); if (!na) return 'No open actions';
-  return `${na.name}\n${na.pic ? na.pic + ' · ' : ''}${na.deadline ? (na.deadline < today ? `${pdfDay(na.deadline)} · ${Math.max(1, workDaysBetween(na.deadline, today))} working days late` : 'due ' + pdfDay(na.deadline)) : 'no date'}`;
+let REP_FONT;
+async function repFont(){
+  if (REP_FONT !== undefined) return REP_FONT;
+  try { const b = await (await fetch('../fonts/Archivo-SemiExpanded-SemiBold.ttf')).blob(); REP_FONT = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); }
+  catch(e){ REP_FONT = null; }
+  return REP_FONT;
 }
-async function exportWeeklyPDF(F){
-  toast('Preparing the weekly report…', {icon:'file'});
-  let JsPDF; try { JsPDF = await loadPDF(); } catch(e){ toast('Could not load the PDF tool. Check your connection and try again.', {icon:'x'}); return; }
+async function exportWeeklyPDF(F, win){
+  win = win || repWindow(); if (!win) return;
   await loadGsum(true);
-  const logo = await pdfLogo(), today = todayStr(), list = DB.data.projects.filter(p => repMatch(p, F));
-  const doc = new JsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' }), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 32;
-  const ORANGE = [240, 125, 58], INK = [17, 24, 39], MU = [100, 116, 139], LINE = [226, 232, 240];
-  const facs = F.fac.filter(f => list.some(p => facOf(p) === f));
+  const font = await repFont();
+  const logo = await pdfLogo(), today = todayStr(), list = DB.data.projects.filter(p => repMatch(p, F)), E = esc;
+  const facs = F.fac.filter(f => list.some(p => facOf(p) === f)), wk = isoWeek(today);
   const filt = [F.st.length < REP_ST.length ? F.st.map(k => REP_ST.find(x => x[0] === k)[1]).join(', ') : 'All statuses',
     F.cls.length < PROJ_CLASS.length ? F.cls.map(c => CLASS_LABELS[c] || c).join(', ') : '', F.crit ? 'Critical only' : '', F.cust.length ? 'Customers: ' + F.cust.join(', ') : ''].filter(Boolean).join(' · ');
-  let secName = '';
-  const header = () => {
-    if (logo) try { doc.addImage(logo, 'PNG', M, 18, 76, 29); } catch(e){}
-    const X = M + (logo ? 90 : 0);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(...INK); doc.text('NPD Weekly Project Report', X, 31);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...MU); doc.text(pdfText(`Week ${isoWeek(today)} · ${pdfDay(today)}${filt ? ' · ' + filt : ''}`), X, 44, { maxWidth: W - X - 200 });
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(...ORANGE); doc.text(pdfText(secName), W - M, 31, { align: 'right' });
-    doc.setDrawColor(...ORANGE); doc.setLineWidth(1.2); doc.line(M, 55, W - M, 55);
-  };
-  const tile = (x, y, w, h, label, value, sub, tone) => {
-    doc.setDrawColor(...LINE); doc.setLineWidth(0.8); doc.setFillColor(...(tone ? PDF_TONE[tone][0] : [248, 250, 252])); doc.roundedRect(x, y, w, h, 5, 5, 'FD');
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.2); doc.setTextColor(...MU); doc.text(label.toUpperCase(), x + 10, y + 14);
-    doc.setFontSize(18); doc.setTextColor(...(tone ? PDF_TONE[tone][1] : INK)); doc.text(pdfText(value), x + 10, y + 36);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...MU); doc.text(pdfText(sub || ''), x + 10, y + 49, { maxWidth: w - 18 });
-  };
-  const TONE_OF = {bad:'bad', warn:'warn', ok:'ok', mu:'mu'};
-  const tableBase = { margin: { top: 66, left: M, right: M, bottom: 34 }, theme: 'grid', rowPageBreak: 'avoid',
-    styles: { font: 'helvetica', fontSize: 7.9, cellPadding: { top: 4, bottom: 4, left: 5, right: 5 }, textColor: [30, 41, 59], lineColor: LINE, lineWidth: 0.5, valign: 'top', overflow: 'linebreak' },
-    headStyles: { fillColor: [31, 41, 55], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
-    didParseCell: c => { const tn = c.cell.raw && c.cell.raw.tone; if (c.section === 'body' && tn && PDF_TONE[tn]){ c.cell.styles.fillColor = PDF_TONE[tn][0]; c.cell.styles.textColor = PDF_TONE[tn][1]; c.cell.styles.fontStyle = 'bold'; } },
-    didDrawCell: c => { if (c.section === 'body' && c.column.index === 0 && c.cell.raw && c.cell.raw.crit){ doc.setFillColor(220, 38, 38); doc.rect(c.cell.x, c.cell.y, 3, c.cell.height, 'F'); } },
-    didDrawPage: () => header() };
-  const clean = c => c && typeof c === 'object' ? {...c, content: pdfText(c.content)} : pdfText(c);
-  facs.forEach((fac, si) => {
-    secName = fac || 'No factory set';
-    if (si) doc.addPage();
-    header();
+  const nl = t => E(t).replace(/\n/g, '<br>');
+  const pill = h => `<span class="pill ${h.tone}">${E(h.label)}</span>${h.pct != null ? `<small>${h.pct}% weekly</small>` : ''}${h.src === 'v2' && !['Completed', 'On hold'].includes(h.label) ? '<small>no Gantt plan</small>' : ''}`;
+  const projCell = (p, withCls) => `<b class="pn">${E(p.name || '')}</b><small><span class="mono">${E(p.code || '')}</span>${p.customer ? ' · ' + E(p.customer) : ''}</small>${withCls ? `<small>${E(CLASS_LABELS[p.classification || 'new-mold'] || p.classification || '')}</small>` : ''}`;
+  const nextCell = p => { if (isClosedProj(p)) return '<span class="mu">Completed</span>'; if (p.status === 'on-hold') return `<span class="mu">On hold</span>${p.kivComment ? `<small>${E(p.kivComment)}</small>` : ''}`;
+    const na = nextAction(p); if (!na) return '<span class="mu">No open actions</span>';
+    const late = na.deadline && na.deadline < today;
+    return `${E(na.name)}<small>${na.pic ? E(na.pic) + ' · ' : ''}${na.deadline ? (late ? `<span class="late">${E(pdfDay(na.deadline))} · ${Math.max(1, workDaysBetween(na.deadline, today))} working days late</span>` : 'due ' + E(pdfDay(na.deadline))) : 'no date'}</small>`; };
+  const delCell = p => { if (!p.deliveryDate) return '<span class="mu">Not set</span>';
+    const wd = workDaysBetween(today, p.deliveryDate), mv = deliveryMoves(p), last = mv[mv.length - 1];
+    return `<span class="dt ae">${E(pdfDay(p.deliveryDate))}</span>${isClosedProj(p) ? '' : `<small class="${wd < 0 ? 'late' : ''}">${wd < 0 ? `${-wd} working day${wd === -1 ? '' : 's'} late` : wd === 0 ? 'Due today' : `${wd} working days left`}</small>`}`
+      + (mv.length ? `<small class="mv">First agreed ${E(pdfDay(deliveryFirst(p)))} · moved ${mv.length}×<br>${E(pdfDay(last.on))}${last.why ? ': ' + E(last.why) : ''}</small>` : ''); };
+  const secs = facs.map((fac, si) => {
     const ps = repSort(list.filter(p => facOf(p) === fac)), open = ps.filter(x => !isClosedProj(x.p));
-    // KPIs
     let fin = 0, on = 0, plans = 0; ps.forEach(({p}) => { const o = repOtr(p); if (o){ plans++; fin += o.finished; on += o.onTime; } });
     const otr = fin ? on / fin : null, turn = ps.reduce((t, x) => t + projTurnover(x.p), 0), withTurn = ps.filter(x => projTurnover(x.p) > 0).length;
-    const crit = ps.filter(x => x.p.critical && !isClosedProj(x.p)), hc = k => open.filter(x => x.h.tone === k).length;
-    const tw = (W - 2 * M - 4 * 8) / 5, ty = 66, th = 58;
-    const npd = ps.filter(x => ['new-mold','npd-current'].includes(x.p.classification || 'new-mold')).length;
-    tile(M, ty, tw, th, 'Projects', String(ps.length), `${npd} NPD · ${open.length} open`);
-    tile(M + (tw + 8), ty, tw, th, 'On-time rate (OTR)', otr == null ? '—' : Math.round(otr * 100) + '%', fin ? `${on} of ${fin} tasks on time · ${plans} plan${plans === 1 ? '' : 's'}` : 'No finished Gantt tasks yet', otr == null ? '' : otr >= 0.9 ? 'ok' : otr >= 0.7 ? 'warn' : 'bad');
-    tile(M + 2 * (tw + 8), ty, tw, th, 'Health (open projects)', `${hc('bad')} · ${hc('warn')} · ${hc('ok')}`, 'late / critical · at risk · on track', hc('bad') ? 'bad' : hc('warn') ? 'warn' : 'ok');
-    tile(M + 3 * (tw + 8), ty, tw, th, 'Expected turnover', turn ? fmtTurn(turn) + ' / yr' : '—', withTurn ? `price x volume · ${withTurn} project${withTurn === 1 ? '' : 's'}` : 'No price and volume yet');
-    tile(M + 4 * (tw + 8), ty, tw, th, 'Critical projects', String(crit.length), crit.length ? 'need management attention' : 'none flagged', crit.length ? 'bad' : '');
-    // by classification
+    const crit = ps.filter(x => x.p.critical && !isClosedProj(x.p));
     const byC = {}; ps.forEach(({p}) => { const c = p.classification || 'new-mold'; byC[c] = (byC[c] || 0) + 1; });
     const order = [...PROJ_CLASS.map(x => x[0]), ...Object.keys(byC).filter(c => !CLASS_LABELS[c])];
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...INK); doc.text('By classification', M, ty + th + 16);
-    doc.setFont('helvetica', 'normal'); doc.setTextColor(30, 41, 59);
-    doc.text(pdfText(order.filter(c => byC[c]).map(c => `${CLASS_LABELS[c] || c}: ${byC[c]}`).join('   ·   ')), M + 78, ty + th + 16, { maxWidth: W - 2 * M - 78 });
-    let y = ty + th + 30;
-    // critical projects
-    if (crit.length){
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(155, 28, 28); doc.text('Critical projects: need management attention', M, y + 4);
-      doc.autoTable({ ...tableBase, startY: y + 10,
-        head: [['Project', 'Why it needs attention', 'Next action', 'Delivery', 'Health']],
-        body: crit.map(({p, h}) => [{content: `${p.name || ''}\n${[p.code, p.customer].filter(Boolean).join(' · ')}`, crit: true}, p.criticalWhy || '—', repNext(p, today), repDelivery(p, today), {content: `${h.label}${h.pct != null ? ' · ' + h.pct + '%' : ''}`, tone: TONE_OF[h.tone]}].map(clean)),
-        columnStyles: { 0: { cellWidth: 170, fontStyle: 'bold' }, 1: { cellWidth: 230 }, 2: { cellWidth: 170 }, 3: { cellWidth: 120 } },
-        headStyles: { ...tableBase.headStyles, fillColor: [155, 28, 28] } });
-      y = doc.lastAutoTable.finalY + 18;
-    }
-    if (y > H - 120){ doc.addPage(); header(); y = 70; }
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...INK); doc.text(`Projects · ${ps.length}`, M, y + 4);
-    doc.autoTable({ ...tableBase, startY: y + 10,
-      head: [['Project', 'Health', 'OTR', 'Next action', 'Delivery (agreed with customer)', 'Turnover / yr', 'Progress']],
-      body: ps.map(({p, h}) => { const o = repOtr(p), tasks = p.tasks || [], tv = projTurnover(p);
-        return [{content: `${p.critical && !isClosedProj(p) ? 'CRITICAL · ' : ''}${p.name || ''}\n${[p.code, p.customer].filter(Boolean).join(' · ')}\n${CLASS_LABELS[p.classification || 'new-mold'] || p.classification || ''}`, crit: !!(p.critical && !isClosedProj(p))},
-          {content: `${h.label}${h.pct != null ? '\n' + h.pct + '% weekly' : ''}${h.src === 'v2' && !isClosedProj(p) && p.status !== 'on-hold' ? '\nno Gantt plan' : ''}`, tone: TONE_OF[h.tone]},
-          o && o.finished ? `${Math.round(o.otr * 100)}%\n${o.onTime} of ${o.finished}` : o ? 'No finished\ntasks' : '—',
-          repNext(p, today), repDelivery(p, today), tv ? fmtTurn(tv) : '—',
-          tasks.length ? `${projPct(p)}%\n${tasks.filter(t => t.done).length} of ${tasks.length} actions` : 'No actions'].map(clean); }),
-      columnStyles: { 0: { cellWidth: 168, fontStyle: 'bold' }, 1: { cellWidth: 74 }, 2: { cellWidth: 50 }, 3: { cellWidth: 186 }, 4: { cellWidth: 158 }, 5: { cellWidth: 60 } } });
-  });
-  const n = doc.internal.getNumberOfPages(), stamp = `Exported by ${pdfText(meName())} · ${pdfDay(today)} ${nowHM()}`;
-  for (let k = 1; k <= n; k++){ doc.setPage(k); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...MU);
-    doc.text(`TPAC Packaging · NPD Tracker · ${stamp} · Health and OTR from the Gantt dashboard where a plan exists`, M, H - 16); doc.text(`Page ${k} of ${n}`, W - M, H - 16, { align: 'right' }); }
-  doc.save(`NPD_Weekly_Report_W${isoWeek(today)}_${today}.pdf`);
-  toast(`Weekly report downloaded · ${list.length} project${list.length === 1 ? '' : 's'} in ${facs.length} section${facs.length === 1 ? '' : 's'}`, {icon:'check'});
+    const hc = k => open.filter(x => x.h.tone === k).length;
+    const otrTone = otr == null ? '' : otr >= 0.9 ? 'ok' : otr >= 0.7 ? 'warn' : 'bad';
+    return `<section class="sec${si ? ' brk' : ''}">
+      <div class="band"></div>
+      <header>${logo ? `<img class="logo" src="${logo}" alt="TPAC Packaging">` : ''}<div class="ttl"><h1>NPD Weekly Project Report</h1><div class="sub">Week ${wk} · ${E(pdfDay(today))}${filt ? ' · ' + E(filt) : ''}</div></div>
+        <div class="co"><b>${E(fac || 'No factory set')}</b><span>Company ${si + 1} of ${facs.length}</span></div></header>
+      <div class="sum">
+        <div><span>Projects</span><b>${ps.length}</b><small>${open.length} open · ${order.filter(c => byC[c]).map(c => `${E(CLASS_LABELS[c] || c)} ${byC[c]}`).join(' · ')}</small></div>
+        <div><span>On-time rate (OTR)</span><b class="${otrTone}">${otr == null ? '—' : Math.round(otr * 100) + '%'}</b><small>${fin ? `${on} of ${fin} finished Gantt tasks on time · ${plans} plan${plans === 1 ? '' : 's'}` : 'No finished Gantt tasks yet'}</small></div>
+        <div><span>Health of open projects</span><b class="hh"><i class="bad">${hc('bad')}</i><i class="warn">${hc('warn')}</i><i class="ok">${hc('ok')}</i></b><small>late or critical · at risk · on track</small></div>
+        <div><span>Expected turnover</span><b>${turn ? E(fmtTurn(turn)) : '—'}<em>${turn ? ' / yr' : ''}</em></b><small>${withTurn ? `unit price × annual volume · ${withTurn} project${withTurn === 1 ? '' : 's'}` : 'No price and volume yet'}</small></div>
+        <div><span>Critical projects</span><b class="${crit.length ? 'bad' : ''}">${crit.length}</b><small>${crit.length ? 'need management attention' : 'none flagged'}</small></div>
+      </div>
+      ${crit.length ? `<h2 class="crit">Critical projects <span>need management attention</span></h2>
+      <table class="t tc"><thead><tr><th style="width:21%">Project</th><th style="width:27%">Why it needs attention</th><th style="width:22%">Next action</th><th style="width:16%">Delivery</th><th>Health</th></tr></thead><tbody>
+        ${crit.map(({p, h}) => `<tr><td>${projCell(p, false)}</td><td class="why">${nl(p.criticalWhy || '—')}</td><td>${nextCell(p)}</td><td>${delCell(p)}</td><td>${pill(h)}</td></tr>`).join('')}
+      </tbody></table>` : ''}
+      <h2>Projects <span>${ps.length} · critical first, then late, at risk, on track</span></h2>
+      <table class="t tp"><thead><tr><th style="width:22%">Project</th><th style="width:10%">Health</th><th style="width:6.5%" class="r">OTR</th><th style="width:22.5%">Next action</th><th style="width:18%">Delivery · agreed</th><th style="width:10.5%;white-space:nowrap" class="r">Turnover / yr</th><th>Progress</th></tr></thead><tbody>
+        ${ps.map(({p, h}) => { const o = repOtr(p), tasks = p.tasks || [], tv = projTurnover(p), pc = projPct(p), cr = p.critical && !isClosedProj(p);
+          return `<tr class="${cr ? 'cr' : ''}${isClosedProj(p) || p.status === 'on-hold' ? ' off' : ''}"><td>${cr ? '<span class="ctag">Critical</span>' : ''}${projCell(p, true)}</td><td>${pill(h)}</td>
+            <td class="r">${o && o.finished ? `<span class="ae">${Math.round(o.otr * 100)}%</span><small>${o.onTime} of ${o.finished}</small>` : '<span class="mu">—</span>'}</td>
+            <td>${nextCell(p)}</td><td>${delCell(p)}</td><td class="r">${tv ? `<span class="ae">${E(fmtTurn(tv))}</span>` : '<span class="mu">—</span>'}</td>
+            <td>${tasks.length ? `<div class="pb"><i style="width:${pc}%"></i></div><small>${pc}% · ${tasks.filter(t => t.done).length} of ${tasks.length} actions</small>` : '<span class="mu">No actions</span>'}</td></tr>`; }).join('')}
+      </tbody></table>
+      <footer><span>Health and OTR come from each project's Gantt dashboard; projects without a Gantt plan use the tracker's own health. OTR = finished tasks on or before their planned finish ÷ finished tasks.</span><span>TPAC Packaging · NPD Tracker · exported by ${E(meName())} · ${E(pdfDay(today))} ${E(nowHM())}</span></footer>
+    </section>`; }).join('');
+  const css = `${font ? `@font-face{font-family:"Archivo SE";src:url(${font}) format("truetype");font-weight:600;font-style:normal;font-display:block}` : ''}
+@page{size:A4 landscape;margin:10mm}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{background:#E9EDF2;font-family:"Geist",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#14191F;font-size:11px;line-height:1.35}
+.mono,.r.mono{font-family:"Geist Mono",ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums}
+/* headers and numbers: Archivo SemiExpanded SemiBold */
+h1,h2,.co b,.co span,.t th,.sum span,.sum b,.ae{font-family:"Archivo SE","Geist",system-ui,sans-serif;font-weight:600;font-stretch:112.5%}
+h2 span{font-family:"Geist",system-ui,sans-serif;font-stretch:normal;font-weight:500}
+.sum b em{font-family:"Archivo SE","Geist",sans-serif}
+.tb{position:sticky;top:0;z-index:5;display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;padding:10px;background:#1C252C;color:#fff;font-size:13px}
+.tb button{border:0;border-radius:999px;padding:8px 18px;font:inherit;font-weight:600;cursor:pointer;background:#fff;color:#1C252C}.tb button.ghost{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.35)}.tb span{opacity:.75;margin-right:6px}.tb .hint{font-size:11.5px;opacity:.7}
+.doc{width:1047px;margin:16px auto}
+.sec{background:#fff;padding:0 18px 12px;margin-bottom:16px;box-shadow:0 2px 10px rgba(16,24,40,.12)}
+.band{height:6px;background:#F07D3A;border-radius:0 0 6px 6px;margin:0 -18px 12px}
+header{display:flex;align-items:center;gap:16px;padding-bottom:10px;border-bottom:1px solid #E3E7EC}
+.logo{height:34px;width:auto}.ttl{flex:1;min-width:0;padding-left:14px;border-left:1px solid #E3E7EC}
+h1{font-size:20px;letter-spacing:-.01em;line-height:1.2}.sub{color:#5F6B78;font-size:11.5px;margin-top:2px}
+.co{text-align:right;display:flex;flex-direction:column}.co b{font-size:20px;color:#D9662A;letter-spacing:-.01em}.co span{font-size:10px;color:#98A2AE;text-transform:uppercase;letter-spacing:.08em}
+.sum{display:grid;grid-template-columns:1.5fr 1.15fr 1fr 1fr .8fr;margin:12px 0 4px;border-top:2px solid #1C252C;border-bottom:1px solid #E3E7EC}
+.sum>div{padding:9px 14px 10px;border-left:1px solid #E3E7EC;display:flex;flex-direction:column;gap:2px;min-width:0}.sum>div:first-child{border-left:0;padding-left:2px}
+.sum span{font-size:9px;font-weight:600;color:#5F6B78;text-transform:uppercase;letter-spacing:.07em}
+.sum b{font-size:22px;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.15}.sum b em{font-style:normal;font-size:12px;font-weight:500;color:#5F6B78;letter-spacing:0}
+.sum small{font-size:10px;color:#5F6B78}
+.sum b.ok,.hh i.ok{color:#16A34A}.sum b.warn,.hh i.warn{color:#C27803}.sum b.bad,.hh i.bad{color:#E5484D}
+.hh{display:flex;gap:12px}.hh i{font-style:normal}
+h2{font-size:12.5px;margin:14px 0 6px;display:flex;align-items:baseline;gap:8px}h2 span{font-size:10.5px;font-weight:500;color:#98A2AE}
+h2.crit{color:#C2272D}h2.crit:before{content:"";width:8px;height:8px;border-radius:50%;background:#E5484D;align-self:center}
+table.t{width:100%;border-collapse:collapse;table-layout:fixed}
+.t thead{display:table-header-group}.t tr{break-inside:avoid;page-break-inside:avoid}
+.t th{font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:#98A2AE;text-align:left;padding:4px 8px 5px;border-bottom:1px solid #C3CAD2}
+.t td{padding:6px 8px;border-bottom:1px solid #EEF1F5;vertical-align:top;font-size:10.5px;overflow-wrap:anywhere}
+.t .r{text-align:right}.t small{display:block;font-size:9.5px;color:#7A8591;margin-top:1px}
+.tc td{background:#FFF8F8}.tc tr td:first-child{border-left:3px solid #E5484D}.tc .why{color:#2A333B}
+.pn{font-weight:600;font-size:11px}
+tr.cr td:first-child{border-left:3px solid #E5484D}.ctag{display:block;font-size:8.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#C2272D;margin-bottom:1px}
+tr.off td{color:#5F6B78}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:10px;font-weight:700;background:#EEF1F5;color:#5F6B78;white-space:nowrap}
+.pill.ok{background:#E3F6EA;color:#16A34A}.pill.warn{background:#FDF1DD;color:#B87406}.pill.bad{background:#FDE7E8;color:#D33A3F}.pill.mu{background:#EEF1F5;color:#5F6B78}
+.late{color:#D33A3F!important;font-weight:600}.mu{color:#98A2AE}.dt{font-weight:600;font-variant-numeric:tabular-nums}.mv{color:#5F6B78!important}
+.pb{height:5px;border-radius:3px;background:#EEF1F5;overflow:hidden;margin-top:4px}.pb i{display:block;height:100%;background:#1E7FE0;border-radius:3px}
+footer{display:flex;justify-content:space-between;gap:16px;margin-top:12px;padding-top:6px;border-top:1px solid #E3E7EC;font-size:9px;color:#98A2AE}footer span:last-child{white-space:nowrap}
+@media print{body{background:#fff}.tb{display:none!important}.doc{width:auto;margin:0}.sec{box-shadow:none;margin:0;padding:0}.band{margin:0 0 12px;border-radius:6px}.brk{break-before:page;page-break-before:always}}`;
+  const title = `NPD Weekly Report W${wk} ${today}`;
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>${E(title)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>${css}</style></head><body>
+<div class="tb"><span>Weekly project report · ${facs.length} compan${facs.length === 1 ? 'y' : 'ies'} · ${list.length} project${list.length === 1 ? '' : 's'} · A4 landscape</span><button onclick="window.print()">Save as PDF / Print</button><button class="ghost" onclick="window.close()">Close</button><span class="hint">In the print dialog choose <b>Save as PDF</b>, layout <b>Landscape</b>, margins <b>Default</b>.</span></div>
+<div class="doc">${secs}</div></body></html>`;
+  try { win.document.open(); win.document.write(html); win.document.close(); win.focus(); }
+  catch(e){ toast('Could not open the report window.', {icon:'x'}); return; }
+  toast(`Weekly report ready · ${list.length} project${list.length === 1 ? '' : 's'} in ${facs.length} section${facs.length === 1 ? '' : 's'}`, {icon:'check'});
 }
 async function exportPDF(kind){
   if (!DB.data) return;

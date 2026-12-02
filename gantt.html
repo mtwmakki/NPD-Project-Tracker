@@ -4008,6 +4008,8 @@ function ganttPushSummary() {
     book.projects.forEach(function (p) {
       var sm = ganttProjectSummary(p); if (!sm) return;
       var old = env.projects[p.id], cmp = function (o) { var c = {}, k; for (k in o || {}) if (k !== 'at') c[k] = o[k]; return JSON.stringify(c); };
+      if (p.id === book.activeId) sm.checked = bookTodayISO();   /* the day this plan was last opened: the tracker's "Gantt opened this week" */
+      else if (old && old.checked) sm.checked = old.checked;
       sm.at = old && cmp(old) === cmp(sm) ? old.at : now;
       env.projects[p.id] = sm;
     });

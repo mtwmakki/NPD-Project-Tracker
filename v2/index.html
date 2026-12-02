@@ -1688,6 +1688,24 @@ button.pj-mn:hover{background:var(--hover)}
 .t-bad{color:var(--bad)!important}.t-warn{color:color-mix(in srgb,var(--warn) 80%,var(--tx))!important}.t-ok{color:color-mix(in srgb,var(--ok) 75%,var(--tx))!important}.t-mu{color:var(--mu)!important}
 .pj-dmv{font-size:12px;line-height:16px;display:block}
 .pj-crit{font-weight:600}
+/* weekly report checklist (top of the Actions tab) */
+.chk{margin:0 0 14px;border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden}
+.chk-h{width:100%;display:grid;grid-template-columns:auto 1fr 120px;align-items:center;gap:12px;border:0;background:var(--hover);padding:10px 14px;cursor:pointer;color:var(--tx);text-align:left;font:inherit}
+.chk-ttl{display:inline-flex;align-items:center;gap:8px}.chk-ttl b{font:600 15px/20px var(--fb)}.chk-ttl svg{color:var(--mu);transition:transform calc(250ms*var(--k)) var(--ease-out)}
+.chk-h[aria-expanded="true"] .chk-ttl svg{transform:rotate(90deg)}
+.chk-n{font:500 13px/16px var(--fb);color:var(--mu);justify-self:end}
+.chk-bar{height:6px;border-radius:3px;background:var(--track);overflow:hidden}.chk-bar i{display:block;height:100%;background:var(--warn);border-radius:3px}.chk.all .chk-bar i{background:var(--ok)}
+.chk-w{overflow-x:auto}
+.chk-t2{width:100%;border-collapse:collapse;table-layout:fixed;font:400 13px/18px var(--fb)}
+.chk-t2 td{padding:8px 10px;border-top:1px solid var(--line);vertical-align:middle}
+.chk-g th{text-align:left;padding:10px 12px 4px;font:600 11px/14px var(--fb);text-transform:uppercase;letter-spacing:.06em;color:var(--mu);border-top:1px solid var(--line)}
+.chk-t2 tr.chk-g:first-child th{border-top:0}
+.chk-s{text-align:center}.chk-i{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--warn)}
+tr.ok .chk-i{border:0;background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.chk-i .i{stroke-width:3}
+.chk-k b{display:block;font-weight:600;color:var(--tx)}.chk-k small{display:block;font-size:12px;color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+tr.ok .chk-k b{font-weight:500;color:var(--mu)}.chk-t{color:var(--tx)}tr.ok .chk-t{color:var(--mu)}.chk-ok{color:color-mix(in srgb,var(--ok) 75%,var(--tx));font-weight:600}
+.chk-b{text-align:right}.chk-b .btn{white-space:nowrap;text-decoration:none}
+@media (max-width:720px){.chk-h{grid-template-columns:1fr auto}.chk-bar{grid-column:1/-1}.chk-t2 col:nth-child(2){width:auto}.chk-t2 col:nth-child(3){width:0}.chk-t{display:none;padding:0!important}.chk-t2 col:nth-child(4){width:124px}.chk-k small{white-space:normal}}
 .pj-add{width:44px;height:44px;margin:-8px -12px -8px 0;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:var(--ac);cursor:pointer;transition:background-color .2s}
 .pj-add:hover{background:var(--hover)}
 .pj-ppl{display:grid;gap:2px;margin:0 -8px}
@@ -4073,6 +4091,44 @@ function segGroups(p){
   if (uns.length || !segs.length) g.push({id: '', name: segs.length ? 'Unsorted' : 'Actions', tasks: uns, uns: true});
   return g;
 }
+/* ── Weekly report checklist: what this project still needs for a complete row in the weekly report. Live: every item
+   is worked out from the project's data and the Gantt summary, so it ticks itself once the data is there. ── */
+const ganttUrl = p => `../gantt.html?project=${encodeURIComponent(p.id)}&name=${encodeURIComponent(p.name || '')}&code=${encodeURIComponent(p.code || '')}&customer=${encodeURIComponent(p.customer || '')}`;
+function repChecklist(p){
+  const today = todayStr(), g = gsumOf(p), tl = !!(g && g.kind === 'timeline'), prods = (p.products||[]).filter(x => x && String(x.name || '').trim());
+  const priced = prods.filter(x => parseFloat(x.volume) > 0 && parseFloat(x.cost) > 0), turn = projTurnover(p);
+  const seen = g ? (g.checked || String(g.at || '').slice(0, 10)) : '', fresh = !!(tl && !g.stale && seen && seen >= addDays(today, -6));
+  const open = (p.tasks||[]).filter(t => !t.done), over = open.filter(t => t.deadline && t.deadline < today).sort((a, b) => a.deadline < b.deadline ? -1 : 1);
+  const na = nextAction(p), naKey = na ? subKey(na, (p.tasks||[]).indexOf(na)) : '';
+  const pend = /^pending/i.test(String(p.code || '').trim());
+  const edit = {fm: `proj|${p.id}`, l: 'Edit project'}, gl = {href: ganttUrl(p), l: 'Open Gantt'};
+  return [
+    {g:'setup', k:'Factory', done: !!facOf(p), d: facOf(p) || 'Not set', todo: 'Pick the factory. It decides which company section the project is in.', b: edit},
+    {g:'setup', k:'Project code', done: !!p.code && !pend, d: p.code ? (pend ? `${p.code} is a placeholder` : p.code) : 'Not set', todo: 'Give the real project code (not PENDING).', b: edit},
+    {g:'setup', k:'Customer', done: !!String(p.customer || '').trim(), d: p.customer || 'Not set', todo: 'Fill in the customer, so the project shows when you filter by customer.', b: edit},
+    {g:'setup', k:'Classification', done: !!p.classification, d: CLASS_LABELS[p.classification] || p.classification || 'Not chosen (counted as NPD - New Mold)', todo: 'Choose NPD - New Mold, NPD - Current Tooling, Improvement…', b: edit},
+    {g:'setup', k:'Products & volume', done: priced.length > 0 && priced.length === prods.length, d: turn ? `${fmtTurn(turn)} / yr · ${prods.length} product${prods.length === 1 ? '' : 's'}${priced.length < prods.length ? ` · ${prods.length - priced.length} missing volume or price` : ''}` : prods.length ? `${prods.length} product${prods.length === 1 ? '' : 's'}, no volume or price` : 'None', todo: 'Add each product with volume per year and RM per piece. This gives the expected turnover.', b: edit},
+    {g:'setup', k:'Delivery date', done: !!p.deliveryDate, d: p.deliveryDate ? fmtDate(p.deliveryDate, true) : 'Not set', todo: 'Set the delivery date agreed with the customer.', b: {fm: 'deliv', l: p.deliveryDate ? 'Move date' : 'Set date'}},
+    {g:'setup', k:'Gantt timeline', done: tl, d: tl ? 'Started' : g ? 'Status page only, no timeline' : 'No Gantt plan', todo: 'Open the Gantt and start a timeline. Health and OTR come from it.', b: gl},
+    {g:'week', k:'Gantt opened this week', done: fresh, d: !tl ? 'Needs a timeline first' : g.stale ? 'Not opened since OTR was added' : seen ? `Last opened ${fmtDate(seen)}` : 'Not yet', todo: 'Open the Gantt and mark finished tasks 5 Complete (set Finished on if it was an earlier day). This refreshes health and OTR.', b: gl},
+    {g:'week', k:'Next action has an owner and a due date', done: !!(na && na.pic && na.deadline), d: na ? `${na.name}${na.pic ? '' : ' · no owner'}${na.deadline ? '' : ' · no due date'}` : 'No open actions', todo: na ? 'Give the next action an owner and a due date.' : 'Add the next action.', b: na ? {fm: `ptask|${naKey}`, l: 'Edit action'} : {fm: 'ptask', l: 'Add action'}},
+    {g:'week', k:'No overdue actions', done: !over.length, d: over.length ? `${over.length} overdue, oldest due ${fmtDate(over[0].deadline)}` : open.length ? 'All on time' : 'No open actions', todo: 'Finish the overdue actions below, or move their dates.', b: null},
+  ];
+}
+function checklistHTML(p){
+  if (isClosedProj(p)) return '';
+  const items = repChecklist(p), n = items.filter(x => x.done).length, canE = can('projects','edit');
+  const fk = p.id + ':__chk', folds = segFoldMap(), shut = fk in folds ? !!folds[fk] : n === items.length;
+  const btn = b => !b ? '' : b.href ? `<a class="btn sm" href="${esc(b.href)}">${ico('gantt',14)} ${esc(b.l)}</a>` : (b.fm.startsWith('ptask') ? can('actions', b.fm === 'ptask' ? 'add' : 'edit') : canE) ? `<button type="button" class="btn sm" data-fm="${esc(b.fm)}">${esc(b.l)}</button>` : '';
+  const grp = (gk, title) => `<tr class="chk-g"><th colspan="4">${title}</th></tr>` + items.filter(x => x.g === gk).map(x => `<tr class="${x.done ? 'ok' : 'todo'}">
+      <td class="chk-s"><span class="chk-i" aria-label="${x.done ? 'Done' : 'To do'}">${x.done ? ico('check',13) : ''}</span></td>
+      <td class="chk-k"><b>${esc(x.k)}</b><small>${esc(x.d)}</small></td>
+      <td class="chk-t">${x.done ? '<span class="chk-ok">Done</span>' : esc(x.todo)}</td>
+      <td class="chk-b">${x.done ? '' : btn(x.b)}</td></tr>`).join('');
+  return `<section class="chk${n === items.length ? ' all' : ''}"><button type="button" class="chk-h" data-act="chk-fold" aria-expanded="${!shut}">
+      <span class="chk-ttl">${ico('chev',14)}<b>Weekly report checklist</b></span><span class="chk-n">${n} of ${items.length} done</span><span class="chk-bar" aria-hidden="true"><i style="width:${Math.round(n / items.length * 100)}%"></i></span></button>
+    ${shut ? '' : `<div class="chk-w"><table class="chk-t2"><colgroup><col style="width:34px"><col style="width:38%"><col><col style="width:132px"></colgroup><tbody>${grp('setup', 'Set up once')}${grp('week', 'Every week, before printing')}</tbody></table></div>`}</section>`;
+}
 function tasksHTML(p){
   const today = todayStr(), canT = can('actions','complete'), canEd = can('actions','edit'), canAdd = can('actions','add'), canSeg = can('projects','edit');
   const keyOf = t => subKey(t, (p.tasks||[]).indexOf(t));
@@ -4097,7 +4153,7 @@ function tasksHTML(p){
       + `</section>`;
   }).join('');
   const tools = `${canSeg ? `<button type="button" class="btn sm sg-man" data-fm="segs">${ico('rows',14)} Segments</button>` : ''}${canAdd ? `<button type="button" class="pj-add" data-fm="ptask" aria-label="Add action" title="Add action">${ico('plus',16)}</button>` : ''}`;
-  return `<div class="tgroup sg-top"><span>Open · ${nOpen}</span>${tools ? `<span class="sg-tools">${tools}</span>` : canT ? '' : '<span>view only</span>'}</div>${body}`;
+  return `${checklistHTML(p)}<div class="tgroup sg-top"><span>Open · ${nOpen}</span>${tools ? `<span class="sg-tools">${tools}</span>` : canT ? '' : '<span>view only</span>'}</div>${body}`;
 }
 function tabBody(p){
   if (S.tab === 'actions') return tasksHTML(p);
@@ -4129,7 +4185,7 @@ function pageProject(){
   const wd = p.deliveryDate ? workDaysBetween(today, p.deliveryDate) : null, closed = isClosedProj(p), dmv = deliveryMoves(p);
   const rh = repHealth(p), ro = repOtr(p), turn = projTurnover(p), lead = isLead();
   const si = NPD_STAGES.indexOf(p.stage || '');
-  const gantt = `../gantt.html?project=${encodeURIComponent(p.id)}&name=${encodeURIComponent(p.name || '')}&code=${encodeURIComponent(p.code || '')}&customer=${encodeURIComponent(p.customer || '')}`;   // the Gantt keeps one book per customer
+  const gantt = ganttUrl(p);   // the Gantt keeps one book per customer
   const unset = '<span class="pj-unset">Not set</span>';
   const det = [['Project', p.code ? `<span class="mono">${esc(p.code)}</span>` : unset], ['Customer', p.customer ? `<span class="mono">${esc(p.customer)}</span>` : unset], ['Factory', esc(facOf(p)) || unset],
     ['Type', esc(CLASS_LABELS[p.classification] || p.classification || '') || unset], ['Sales', esc(p.salesPerson || '') || unset], ['Started', fmtDate(p.date, true) || unset],
@@ -6005,6 +6061,7 @@ document.addEventListener('click', e => {
     else if (act === 'inq-proj'){ if (sheetId) inqToProject(sheetId); }
     else if (act === 'pj-stage'){ if (can('projects','edit')) formStage(S.proj); }
     else if (act === 'pj-done'){ S.pdone = !S.pdone; refresh(); }
+    else if (act === 'chk-fold'){ const fk = S.proj + ':__chk', m = segFoldMap(); m[fk] = a.getAttribute('aria-expanded') === 'true' ? 1 : 0; store.set('npd2-segfold', JSON.stringify(m)); refresh(); }
     else if (act === 'sg-fold'){ const fk = S.proj + ':' + (a.dataset.seg || '~'), m = segFoldMap(); m[fk] = a.getAttribute('aria-expanded') === 'true' ? 1 : 0; store.set('npd2-segfold', JSON.stringify(m)); refresh(); }
     else if (act === 'sg-more'){ const fk = S.proj + ':' + (a.dataset.seg || '~'); S.segmore = {...(S.segmore || {}), [fk]: !(S.segmore || {})[fk]}; refresh(); }
     else if (act === 'pj-delivery'){ const p = findRec(DB.data, 'projects', S.proj); if (!p || !can('projects','edit')) return;

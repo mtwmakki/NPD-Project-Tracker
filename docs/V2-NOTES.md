@@ -212,6 +212,13 @@ risk / on track, each by delivery date. Long lists carry on to the next page wit
 - **Delivery date** is the date agreed with the customer. Moving an agreed date asks why. Each change is kept in
   `deliveryLog` [{from, to, on, by, why}]; the Delivery card and the PDF show the first agreed date, how many times it
   moved and the last change.
+Weekly report checklist: at the top of every open project's Actions tab (not completed projects), a live table of what
+the project needs for a complete row in the weekly report. Set up once: factory, real project code (not PENDING), customer,
+classification, products with volume and price, delivery date, Gantt timeline. Every week: Gantt opened in the last 7
+days (the Gantt records the day each plan was opened as `checked` in its npd-summary row), next action has an owner and a
+due date, no overdue actions. Each item ticks itself when the data is there; each open item has a button to the right form
+(or the Gantt). It folds; folded state is remembered per device (npd2-segfold, key <project>:__chk) and it starts folded
+once everything is done.
 Actions tab: a project's actions are grouped into segments (new projects start with Design, Mold, Artwork, Trial,
 Delivery; older projects show the same defaults). Actions with no segment sit under "Unsorted", shown only when it has
 something. The "Segments" button on the Actions tab adds, renames, reorders and removes segments; removing one that

@@ -195,7 +195,8 @@ Present mode shows the TPAC logo.
 - The dashboard's Task overview has two more tiles: **On-time rate (OTR)** and **Finished on time** (n of m).
 - After every save to the Sheet, and once a couple of seconds after a book opens, the Gantt updates one extra row on
   the Gantt tab, key `npd-summary`: `{kind:'gantt-summary', projects:{<V2 project id>: {kind, health (g/a/r, or
-  hold), W, gate, otr, onTime, finished, name, customer, at}}}`. It reads the row, merges this book's projects in,
+  hold), W, gate, otr, onTime, finished, name, customer, checked, at}}}`. `checked` is the day the plan was last
+  opened (the tracker's "Gantt opened this week" checklist item). It reads the row, merges this book's projects in,
   and writes only when something changed, so books on other devices keep their entries. The tracker (V2) reads
   this one row for project cards and the weekly PDF. A timeline saved before OTR existed is marked `stale: true`
   until it is opened once. No Apps Script change is needed (it is an ordinary ganttRead / ganttWrite key).

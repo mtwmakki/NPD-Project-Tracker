@@ -1800,9 +1800,40 @@ function taskStatus(t,starts,today){
 }
 function setTaskStatus(id,val){
   var t=getById(id); if(!t) return;
-  var n=parseInt(val,10);
+  var n=parseInt(val,10), was=taskStatusManual(t)&&+t.stOverride===5;
   if(n>=1&&n<=5) t.stOverride=n; else delete t.stOverride;
+  /* Complete stamps the day it was marked done and the planned finish at that moment, so later
+     plan edits don't rewrite whether it was on time (OTR). Leaving Complete clears both. */
+  if(n===5&&!was){ t.doneOn=bookTodayISO(); try{ t.planFin=toISODate(taskFinishDate(t)); }catch(e){} }
+  else if(n!==5){ delete t.doneOn; delete t.planFin; }
   refreshAll(); ganttAutoSave();
+}
+/* "Finished on" for a Complete task: today or earlier. */
+function setTaskDoneOn(id,val){
+  var t=getById(id); if(!t) return;
+  var v=String(val||'').trim(), today=bookTodayISO();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(v)) v=t.doneOn||today;
+  if(v>today){ if(typeof gvToast==='function') gvToast('The finish date can\'t be later than today'); v=today; }
+  t.doneOn=v; refreshAll(); ganttAutoSave();
+}
+/* ===== On-time rate (OTR), per task =====
+   Of the tasks marked Complete, the share that finished on or before their planned finish.
+   Finished = the "Finished on" date (stamped when marked Complete); tasks completed before that
+   existed use the end of their Actual bar, else their planned finish (counted on time).
+   Planned finish = the plan's finish when it was marked Complete, else today's plan. */
+function taskDoneDate(t,starts){
+  if(/^\d{4}-\d{2}-\d{2}$/.test(t.doneOn||'')) return parseDateLocal(t.doneOn);
+  if(t.actStart>0){ var stW=t.actStart, endW=stW+(t.actDur>0?t.actDur:0);
+    return endW<=stW?dateFromWeek(stW):new Date(Math.max(dateFromWeek(stW).getTime(), dateFromWeek(endW).getTime()-86400000)); }
+  return taskFinishDate(t,starts);
+}
+function taskPlanFin(t,starts){ return /^\d{4}-\d{2}-\d{2}$/.test(t.planFin||'') ? parseDateLocal(t.planFin) : taskFinishDate(t,starts); }
+function taskOtr(list,starts,today){
+  starts=starts||computeStarts(); today=today||stToday();
+  var fin=0, on=0;
+  list.forEach(function(t){ if(taskStatus(t,starts,today)!==5) return; fin++;
+    var d=taskDoneDate(t,starts), p=taskPlanFin(t,starts); if(d&&p&&d.getTime()<=p.getTime()) on++; });
+  return {finished:fin, onTime:on, otr:fin?on/fin:null};
 }
 /* The Excel's calculation, per group of tasks:
    Perform. = 1 − (TIPD+TD) / (TIP+TIPD+TD)   (on-track share of ACTIVE tasks; null if none active)
@@ -2827,7 +2858,7 @@ function renderDashboard(){
   stEnsureCss();
   var scrollTop0=host.scrollTop;
   var starts=computeStarts(), today=stToday();
-  var C=statusCounts(dbScoreTasks(tasks),starts,today);
+  var C=statusCounts(dbScoreTasks(tasks),starts,today), OT=taskOtr(dbScoreTasks(tasks),starts,today);
   var byPhase={};
   PORDER.forEach(function(ph){
     var list=dbScoreTasks(tasks.filter(function(t){return t.phase===ph;}));
@@ -2864,6 +2895,8 @@ function renderDashboard(){
     +'<div class="db-tile good"><span class="k">Completed</span><span class="v">'+C[5]+'</span></div>'
     +'<div class="db-tile '+(C[3]?'crit':'')+'"><span class="k">Delayed in process</span><span class="v">'+C[3]+'</span></div>'
     +'<div class="db-tile '+(C[4]?'crit':'')+'"><span class="k">Delayed</span><span class="v">'+C[4]+'</span></div>'
+    +'<div class="db-tile'+(OT.otr==null?'':OT.otr>=0.9?' good':OT.otr<0.7?' crit':'')+'" title="On-time rate: of the tasks marked Complete, the share finished on or before their planned finish"><span class="k">On-time rate (OTR)</span><span class="v">'+(OT.otr==null?'&#8212;':Math.round(OT.otr*100)+'%')+'</span></div>'
+    +'<div class="db-tile"><span class="k">Finished on time</span><span class="v">'+OT.onTime+' <small style="font-size:.6em;font-weight:600;opacity:.7">of '+OT.finished+'</small></span></div>'
     +'</div></div>';
   h+='<div class="db-card"><div class="db-ch">Weekly performance <span class="tag">project health %</span></div><div class="db-gw">'
     +'<div class="db-gauge" data-g="zoned" data-z1="'+HEALTH_Z1+'" data-z2="'+HEALTH_Z2+'" data-v="'+(W==null?'':r1p(W))+'"></div>'
@@ -3325,6 +3358,7 @@ function stTimelineCache() {
   PORDER.forEach(function(ph){ var l = dbScoreTasks(tasks.filter(function(t){ return t.phase === ph; })); if (l.length) byPhase[ph] = statusCounts(l, starts, today); });
   var GW = dbGates(byPhase);
   out.W = GW.W; out.health = healthState(GW.W);
+  var O = taskOtr(dbScoreTasks(tasks), starts, today); out.otr = O.otr; out.onTime = O.onTime; out.finished = O.finished;
   if (!(curStatus && curStatus.gateManual)) {
     var last = 0, g0 = byPhase['sg0'];
     if (g0 && g0.state !== 'complete') { out.gate = 'pre'; return out; }
@@ -3586,6 +3620,7 @@ function ganttInitFirebase() {
   ganttCloudLoad(book, wanted).then(function (got) {
     var merged = ganttCloudApplyRemote(got);
     ganttFinishOpen(wanted, projName, projCode, true);
+    ganttSummarySoon(2500);   /* backfill the tracker's summary for this customer's projects */
     if (bookImported && typeof gvToast === 'function') setTimeout(function(){ gvToast('Brought in this project\'s plan from the earlier Gantt'); }, 300);
     if (merged.importedLegacy.length && typeof gvToast === 'function') setTimeout(function(){ gvToast('Brought in a plan saved on the shared Sheet'); }, 600);
   }).catch(function (e) {
@@ -3937,6 +3972,52 @@ function ganttCloudPushOne(job) {
     return write();
   });
 }
+/* ===== Project summary row for the tracker (V2) =====
+   One row on the Gantt tab, key "npd-summary": {kind:'gantt-summary', projects:{<project id>: summary}}.
+   Each summary is what the dashboard shows: weekly performance W, health (g/a/r, or hold for a status page),
+   current gate, and OTR (on-time tasks / finished tasks). V2 reads this one row for every project card and
+   the weekly PDF. Read, merge this book's projects in, write only when something changed. */
+var GANTT_SUMMARY_KEY = 'npd-summary', ganttSummaryTimer = null, ganttSummaryBusy = false;
+function ganttProjectSummary(p) {
+  var on = book && p.id === book.activeId, pl = p.payload || {}, st = on ? curStatus : pl.status, c = null;
+  if (!st) return null;
+  if (st.kind === 'timeline') { c = st.cache; if (on) { try { c = stTimelineCache(); } catch (e) {} } }
+  var hm = { ontrack: 'g', waiting: 'a', risk: 'r', hold: 'hold' };
+  var out = { kind: st.kind === 'timeline' ? 'timeline' : 'status', health: st.kind === 'timeline' ? (c && c.health) || null : hm[st.health] || 'g',
+    W: c && c.W != null ? Math.round(c.W * 1000) / 1000 : null, gate: (c && c.gate) || st.gate || '',
+    otr: c && c.otr != null ? Math.round(c.otr * 1000) / 1000 : null, onTime: c && c.onTime != null ? c.onTime : null, finished: c && c.finished != null ? c.finished : null,
+    name: on ? ((document.getElementById('iProj') || {}).value || '') : (pl.iProj || ''), customer: book.customer || '' };
+  if (st.kind === 'timeline' && (!c || !('finished' in c))) out.stale = true;   /* saved before OTR existed: open it once */
+  return out;
+}
+function ganttSummarySoon(ms) {
+  if (!GANTT_CLOUD) return;
+  clearTimeout(ganttSummaryTimer);
+  ganttSummaryTimer = setTimeout(ganttPushSummary, ms == null ? 1500 : ms);
+}
+function ganttPushSummary() {
+  if (!GANTT_CLOUD || !book || !book.projects || ganttSummaryBusy) return Promise.resolve();
+  ganttSummaryBusy = true;
+  var bookStamp = book;
+  return ganttCloudReadRaw(GANTT_SUMMARY_KEY).then(function (res) {
+    var env = null;
+    if (res && res.exists && res.data) { try { env = typeof res.data === 'string' ? JSON.parse(res.data) : res.data; } catch (e) { env = null; } }
+    if (!env || env.kind !== 'gantt-summary' || typeof env.projects !== 'object' || !env.projects) env = { kind: 'gantt-summary', projects: {} };
+    if (!book || book !== bookStamp) return;
+    var before = JSON.stringify(env.projects), now = new Date().toISOString();
+    book.projects.forEach(function (p) {
+      var sm = ganttProjectSummary(p); if (!sm) return;
+      var old = env.projects[p.id], cmp = function (o) { var c = {}, k; for (k in o || {}) if (k !== 'at') c[k] = o[k]; return JSON.stringify(c); };
+      sm.at = old && cmp(old) === cmp(sm) ? old.at : now;
+      env.projects[p.id] = sm;
+    });
+    (book.removed || []).forEach(function (r) { var id = r && typeof r === 'object' ? r.id : r; if (id != null) delete env.projects[id]; });
+    if (JSON.stringify(env.projects) === before) return;
+    env.updatedAt = now;
+    return ganttCloudWriteRaw(GANTT_SUMMARY_KEY, JSON.stringify(env));
+  }).catch(function (e) { console.warn('Gantt summary for the tracker not saved:', e && e.message ? e.message : e); })
+    .then(function () { ganttSummaryBusy = false; });
+}
 function ganttCloudPushBook(bookStamp) {
   if (!book || book !== bookStamp) return Promise.resolve();
   var key = GanttCloud.bookKey(book.id);
@@ -4027,6 +4108,7 @@ function ganttCloudFlush() {
     }
     ganttSyncState = 'sheet';
     ganttSetStatus('Saved to the Sheet ✓', 2000);
+    ganttSummarySoon(400);
   }).catch(function (e) {
     jobs.forEach(function (job) { ganttCloudPendingProjects[job.id] = true; });
     if (bookDirty) ganttCloudBookDirty = true;
@@ -5591,6 +5673,9 @@ function renderPanel(){
       +'<div class="tf"><label>Linkage</label><input type="text" value="'+eh(t.linkage||'')+'" placeholder="Related personnel" data-id="'+t.id+'" data-field="linkage" onchange="updField(this)"></div>'
       +'</div>';
     html+='<div class="tf" style="margin-top:4px"><label>Status <span style="font-weight:400;color:var(--text-hint)">&mdash; &#8635; = automatic from dates</span></label>'+statusSelectHTML(t,starts,null,'st-sel st-sel-lg')+'</div>';
+    if(taskStatus(t,starts)===5){ var dOn=t.doneOn||'', pf=taskPlanFin(t,starts), dd=taskDoneDate(t,starts), late=dd&&pf&&dd.getTime()>pf.getTime();
+      html+='<div class="tf tf-done" style="margin-top:4px"><label>Finished on <span style="font-weight:400;color:var(--text-hint)">&mdash; planned '+gvEsc(bbFmtDate(toISODate(pf)))+(late?' &middot; <b style="color:var(--bad,#d92d20)">late</b>':' &middot; on time')+'</span></label>'
+        +'<input type="date" max="'+bookTodayISO()+'" value="'+eh(dOn||toISODate(dd))+'" aria-label="Finished on" onchange="setTaskDoneOn('+t.id+',this.value)"></div>'; }
     if(t.code||t.resp||t.desc||t.risk){
       html+='<div style="margin:6px 0 2px;padding:7px 9px;background:var(--g100,#f4f6fa);border:1px solid var(--border);border-radius:6px;font-size:10.5px;line-height:1.5">';
       if(t.code) html+='<span style="font-weight:700;color:var(--blue)">'+eh(t.code)+'</span>';

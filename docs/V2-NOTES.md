@@ -191,6 +191,25 @@ Dashboard for the chase summary. Clicking a single alert opens the inquiry, proj
 data change, every 5 minutes, and a hidden tab keeps checking the Sheet once a minute while alerts are on (instead of
 pausing). "Send a test alert" shows one straight away. The on/off choice, the sent list and the seen list are kept on
 this device (localStorage: npd2-dnotify, npd2-dn-sent, npd2-dn-seen:<uid>).
+Weekly project report: the Projects PDF button opens a filter window first (company, status, classification, critical
+only, customer; the last choice is remembered on this device, localStorage: npd2-repfilt). The PDF is A4 landscape with the
+TPAC logo, one section per company (Combi-Pack, Super Uniart, then any other factory, then "No factory set"), each starting
+on a new page. Each section: project count (and by classification), OTR, health of open projects, expected turnover and
+critical projects as tiles; the critical projects with their reason; then every project, critical first, then late / at
+risk / on track, each by delivery date. Long lists carry on to the next page with the header repeated.
+- Health and OTR come from the Gantt: the Gantt keeps one row on the Sheet's Gantt tab (key `npd-summary`) with each
+  project's dashboard health, weekly performance and OTR. V2 reads it after each data load (at most every 2 minutes;
+  localStorage: npd2-gsum). Projects without a Gantt plan fall back to V2's own health, marked "no Gantt plan".
+  Company OTR = all finished Gantt tasks on time ÷ all finished Gantt tasks in that section (pooled).
+- Classification: "New mold" is now **NPD - New Mold** (same stored value `new-mold`), plus **NPD - Current Tooling**
+  (`npd-current`).
+- **Critical** (master and managers): a switch with a reason on the project page (Weekly report block); shown as a red
+  pill on the card and the project header, logged in History. Stored as `critical` and `criticalWhy`.
+- **Products & volume** on a project (copied from the inquiry when a project is made from one): expected turnover / yr =
+  RM per piece × volume per year, summed. Stored as `products` [{id, name, volume, cost}], like inquiries.
+- **Delivery date** is the date agreed with the customer. Moving an agreed date asks why. Each change is kept in
+  `deliveryLog` [{from, to, on, by, why}]; the Delivery card and the PDF show the first agreed date, how many times it
+  moved and the last change.
 Actions tab: a project's actions are grouped into segments (new projects start with Design, Mold, Artwork, Trial,
 Delivery; older projects show the same defaults). Actions with no segment sit under "Unsorted", shown only when it has
 something. The "Segments" button on the Actions tab adds, renames, reorders and removes segments; removing one that

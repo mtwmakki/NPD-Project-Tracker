@@ -1677,6 +1677,17 @@ button.pj-mn:hover{background:var(--hover)}
 .pj-pb{height:6px;border-radius:3px;background:var(--track);overflow:hidden}
 .pj-pb i{display:block;height:100%;border-radius:inherit;background:var(--prog);transform-origin:left;animation:grow calc(900ms*var(--k)) var(--ease-out) backwards;animation-delay:calc(200ms*var(--k))}
 .pj-note{margin:0;font-size:13px;line-height:18px;color:var(--mu)}
+/* weekly report block (project side card) and delivery history line */
+.pj-rk{display:grid;gap:2px}
+.pj-rr{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-height:30px;font:400 14px/20px var(--fb);color:var(--mu)}
+.pj-rr>b{font-weight:600;color:var(--tx);text-align:right}
+.pj-rr>b small{display:block;font:400 12px/16px var(--fb);color:var(--mu)}
+.pj-rr .pj-mini{margin:-8px -10px;padding:8px 10px}
+.pj-rr.on>span{color:var(--bad);font-weight:600}
+.pj-cwhy{padding:8px 10px;border-radius:var(--r-sm);background:color-mix(in srgb,var(--bad) 9%,transparent);color:var(--tx)}
+.t-bad{color:var(--bad)!important}.t-warn{color:color-mix(in srgb,var(--warn) 80%,var(--tx))!important}.t-ok{color:color-mix(in srgb,var(--ok) 75%,var(--tx))!important}.t-mu{color:var(--mu)!important}
+.pj-dmv{font-size:12px;line-height:16px;display:block}
+.pj-crit{font-weight:600}
 .pj-add{width:44px;height:44px;margin:-8px -12px -8px 0;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:var(--ac);cursor:pointer;transition:background-color .2s}
 .pj-add:hover{background:var(--hover)}
 .pj-ppl{display:grid;gap:2px;margin:0 -8px}
@@ -2378,11 +2389,49 @@ function isClosedInq(i){ return ['CLOSED','CLOSE','DISCARDED'].includes(String((
 function isClosedProj(p){ return !!p && p.status === 'completed'; }
 function inqEstValue(inq){ return (inq.products||[]).reduce((t, p) => t + (parseFloat(p.volume)||0) * (parseFloat(p.cost)||0), 0); }
 function fmtRM(n){ return 'RM ' + (n||0).toLocaleString('en-MY', {maximumFractionDigits:0}); }
+/* turnover, short: RM 1.2M / RM 850k / RM 900 */
+function fmtTurn(n){ n = n||0; const t = v => String(+v.toFixed(1)); return n >= 1e6 ? 'RM ' + t(n/1e6) + 'M' : n >= 1e3 ? 'RM ' + Math.round(n/1e3) + 'k' : fmtRM(n); }
+/* a project's expected turnover / yr: unit price × annual volume, summed over its products */
+function projTurnover(p){ return (p.products||[]).reduce((t, x) => t + (parseFloat(x.volume)||0) * (parseFloat(x.cost)||0), 0); }
+/* delivery date agreed with the customer: the first agreed date, and each change (from, to, on, by, why) */
+function deliveryMoves(p){ return (p.deliveryLog||[]).filter(x => x && x.from && x.to && x.from !== x.to); }
+function deliveryFirst(p){ const m = deliveryMoves(p); return m.length ? m[0].from : p.deliveryDate || ''; }
 function fmtRMShort(n){ n = n||0; return n >= 1e6 ? 'RM ' + (n/1e6).toFixed(2) + 'M' : n >= 1e3 ? 'RM ' + Math.round(n/1e3) + 'k' : fmtRM(n); }
 const BALL_LABELS    = {us:'Us', customer:'Customer', factory:'Factory', supplier:'Supplier'};
+/* ── Gantt summary: one row on the Sheet's Gantt tab (key npd-summary) that the Gantt keeps up to date: per V2 project id,
+   the dashboard's health (g/a/r, or hold), weekly performance W, gate, and OTR (on-time / finished tasks). Read with one
+   request after each data load (at most every 2 minutes) and kept on this device for the next start. */
+const GSUM = { map: (() => { try { return JSON.parse(store.get('npd2-gsum', '') || '{}') || {}; } catch(e){ return {}; } })(), at: 0, busy: false };
+async function loadGsum(force){
+  if (GSUM.busy || (!force && Date.now() - GSUM.at < 120000)) return;
+  GSUM.busy = true;
+  try {
+    const j = await (await fetch(SHEETS_BRIDGE_URL + '?action=ganttRead&project=npd-summary&token=' + encodeURIComponent(SHEETS_BRIDGE_TOKEN) + '&_=' + Date.now(), {cache:'no-store'})).json();
+    const env = j && j.exists && j.data ? (typeof j.data === 'string' ? JSON.parse(j.data) : j.data) : null;
+    const m = env && env.kind === 'gantt-summary' && env.projects && typeof env.projects === 'object' ? env.projects : (j && !j.error ? {} : null);
+    if (m){ const ch = JSON.stringify(m) !== JSON.stringify(GSUM.map); GSUM.map = m; GSUM.at = Date.now(); store.set('npd2-gsum', JSON.stringify(m)); if (ch && DB.data) renderWhenIdle(); }
+  } catch(e){ /* the Gantt row is optional: keep the last copy */ }
+  finally { GSUM.busy = false; }
+}
+const gsumOf = p => (p && GSUM.map[p.id]) || null;
+const GH_LABEL = {g:'Healthy', a:'At risk', r:'Critical', hold:'On hold'}, GS_LABEL = {g:'On track', a:'Waiting', r:'At risk', hold:'On hold'};
+/* Health for the report and the project page: the Gantt dashboard's calculation when the project has a Gantt plan,
+   otherwise V2's own rule (overdue actions / delivery date). tone: bad · warn · ok · mu */
+function repHealth(p){
+  if (isClosedProj(p)) return {tone:'ok', label:'Completed', src:'v2', rank:4};
+  const g = gsumOf(p);
+  if (g && g.health){ const tone = {g:'ok', a:'warn', r:'bad', hold:'mu'}[g.health] || 'mu';
+    return {tone, label: (g.kind === 'timeline' ? GH_LABEL : GS_LABEL)[g.health] || '', src:'gantt', pct: g.kind === 'timeline' && g.W != null ? Math.round(g.W * 100) : null, at: g.at || '', rank: {bad:0, warn:1, ok:2, mu:3}[tone]}; }
+  if (p.status === 'on-hold') return {tone:'mu', label:'On hold', src:'v2', rank:3};
+  const h = projHealth(p), tone = {over:'bad', risk:'warn', ok:'ok'}[h] || 'ok';
+  return {tone, label: HEALTH_LABEL[h], src:'v2', rank: {bad:0, warn:1, ok:2}[tone]};
+}
+/* OTR from the Gantt: {otr 0..1|null, onTime, finished} or null when the project has no Gantt numbers */
+function repOtr(p){ const g = gsumOf(p); return g && g.finished != null ? {otr: g.otr, onTime: g.onTime || 0, finished: g.finished || 0} : null; }
+const pctOf = v => v == null ? '—' : Math.round(v * 100) + '%';
 const OUTCOME_LABELS = {won:'Won', lost:'Lost', dropped:'Dropped'};
 const STATUS_LABELS  = {'not-started':'Not started','in-progress':'In progress','completed':'Completed','on-hold':'On hold','OPEN':'Open','CLOSED':'Closed','CLOSE':'Closed','ON-HOLD':'On hold','DISCARDED':'Discarded'};
-const CLASS_LABELS   = {'new-mold':'New mold','improvement':'Improvement','masterbatch':'Masterbatch','new-iml':'New IML','icu':'ICU'};
+const CLASS_LABELS   = {'new-mold':'NPD - New Mold','npd-current':'NPD - Current Tooling','improvement':'Improvement','masterbatch':'Masterbatch','new-iml':'New IML','icu':'ICU'};
 const TYPE_LABELS    = {CUST:'Custom',STD:'Standard',PET:'PET',PP:'PP',IMP:'Improvement'};
 const statusLabel = s => STATUS_LABELS[s] || s || '—';
 function ballDays(item){ return item.ballSince ? Math.max(0, daysSince(item.ballSince)) : 0; }
@@ -2550,6 +2599,7 @@ async function pull(opts = {}){
       if (!opts.silent || opts.first) softRender(opts.first); else renderWhenIdle();
     }
     setSync('ok');
+    loadGsum(!!(opts.manual || opts.first));
     if (opts.manual) toast(changed ? `Loaded the latest data${DB.by ? ` · last saved by ${esc(String(DB.by))}` : ''}` : 'Already up to date', {icon:'check'});
   } catch(e){
     DB.err = String(e && e.message || e);
@@ -3175,7 +3225,7 @@ function editInquiry(id, patch){
 function createProject(v){
   const id = uid(), today = todayStr();
   const p = { id, code: v.code, name: v.name, date: v.date, status: v.status || 'not-started', classification: v.classification || 'new-mold', brief: v.brief || '', factory: v.factory || '',
-    customer: v.customer || '', salesPerson: v.salesPerson || '', deliveryDate: v.deliveryDate || '', stage: v.stage || '', ...withTags(v), ...(v.fromInquiry ? {fromInquiry: v.fromInquiry} : {}), ballWith: '', ballSince: '', links: v.links || [],
+    customer: v.customer || '', salesPerson: v.salesPerson || '', deliveryDate: v.deliveryDate || '', stage: v.stage || '', products: clone(v.products || []), ...withTags(v), ...(v.fromInquiry ? {fromInquiry: v.fromInquiry} : {}), ballWith: '', ballSince: '', links: v.links || [],
     subStatuses: [], tasks: [], milestones: [], pics: [], expanded: true, segments: SEG_DEFAULT.map(([sid, name]) => ({id: sid, name})),
     activityLog: [{id: uid(), type:'add', icon:'circle-plus', text:`Project created: ${strong(v.name)}`, by: meName(), date: today, time: nowHM()}] };
   if (v.kiv){ p.kiv = true; p.kivComment = v.kivComment || ''; p.kivDate = today; }
@@ -3186,13 +3236,17 @@ function createProject(v){
 function editProject(id, patch){
   const today = todayStr(), before = findRec(DB.data, 'projects', id), wasKiv = !!(before && before.kiv);
   mutate([{coll:'projects', id, fn: r => {
-    const oldStatus = r.status, hadKiv = !!r.kiv, oldStage = r.stage || '', oldDel = r.deliveryDate || '';
-    Object.assign(r, clone(patch));
+    const oldStatus = r.status, hadKiv = !!r.kiv, oldStage = r.stage || '', oldDel = r.deliveryDate || '', wasCrit = !!r.critical;
+    const why = String(patch.deliveryWhy || '').trim(), P = clone(patch); delete P.deliveryWhy;
+    Object.assign(r, P);
+    if ('deliveryDate' in P && oldDel !== (P.deliveryDate || '')) r.deliveryLog = [...(r.deliveryLog||[]), {from: oldDel, to: P.deliveryDate || '', on: today, by: meName(), ...(why ? {why} : {})}];
+    if ('critical' in P && !!P.critical !== wasCrit) projLog(r, 'status', 'flag', P.critical ? `Marked ${strong('critical')}${r.criticalWhy ? ': ' + esc(r.criticalWhy) : ''}` : `No longer ${strong('critical')}`);
+    else if ('criticalWhy' in P && r.critical) projLog(r, 'edit', 'flag', `Critical reason: ${esc(r.criticalWhy || '')}`);
     if ('kiv' in patch && patch.kiv && !hadKiv) r.kivDate = today;
     if ('status' in patch && oldStatus !== patch.status) projLog(r, 'status', 'refresh', `Status changed: ${strong(statusLabel(oldStatus))} → ${strong(statusLabel(patch.status))}`);
     if ('stage' in patch && oldStage !== (patch.stage || '')){ r.stageSince = today; projLog(r, 'status', 'flag', `Stage changed: ${strong(oldStage || 'Not set')} → ${strong(patch.stage || 'Not set')}`); }
-    if ('deliveryDate' in patch && oldDel !== (patch.deliveryDate || '')) projLog(r, 'edit', 'cal', `Delivery date moved: ${strong(oldDel ? fmtDate(oldDel, true) : 'none')} → ${strong(patch.deliveryDate ? fmtDate(patch.deliveryDate, true) : 'none')}`);
-    if (Object.keys(patch).some(k => !['status','stage','deliveryDate'].includes(k))) projLog(r, 'edit', 'pencil', 'Project details updated');
+    if ('deliveryDate' in P && oldDel !== (P.deliveryDate || '')) projLog(r, 'edit', 'cal', `Delivery date moved: ${strong(oldDel ? fmtDate(oldDel, true) : 'none')} → ${strong(P.deliveryDate ? fmtDate(P.deliveryDate, true) : 'none')}${why ? ' · ' + esc(why) : ''}`);
+    if (Object.keys(P).some(k => !['status','stage','deliveryDate','critical','criticalWhy'].includes(k))) projLog(r, 'edit', 'pencil', 'Project details updated');
   }}]);
   const r = findRec(DB.data, 'projects', id), nm = r ? r.name : '';
   changelog({type:'update', icon:'pencil', text:`Updated project: ${strong(nm)}`, section:'projects'});
@@ -3760,7 +3814,7 @@ let sheetId = null;
 /* inquiry → project: a prefilled New project form; saving links both and marks the inquiry won */
 function inqToProject(id){
   const i = findRec(DB.data, 'inquiries', id); if (!i || !can('projects','add')) return;
-  formProject(null, { name: i.name, customer: i.customer || '', factory: facOf(i), brief: i.remark || '', tags: i.tags || [], classification: String(i.type || '').toUpperCase() === 'IMP' ? 'improvement' : '', fromInquiry: i.id, code: i.code || '' });
+  formProject(null, { name: i.name, customer: i.customer || '', factory: facOf(i), brief: i.remark || '', tags: i.tags || [], classification: String(i.type || '').toUpperCase() === 'IMP' ? 'improvement' : '', products: clone(i.products || []), fromInquiry: i.id, code: i.code || '' });
 }
 function linkInquiry(inqId, projId){
   const p = findRec(DB.data, 'projects', projId), today = todayStr();
@@ -3867,9 +3921,10 @@ function projCard(p, n, anim, cls = 'pcard'){
     : na ? [na.name, na.deadline ? day(na.deadline) : '', na.deadline && na.deadline < today ? 'late' : na.deadline === today ? 'now' : '']
     : ['No open actions', p.deliveryDate ? 'Delivery ' + fmtDate(p.deliveryDate) : '', ''];
   const stage = si >= 0 ? `${esc(p.stage)}${board ? '' : ` · ${si + 1} of ${NPD_STAGES.length}`}` : p.stage ? esc(p.stage) : '';
-  const acts = tasks.length ? `${doneN} of ${tasks.length}${board ? '' : ' actions'}` : 'No actions yet';
+  const ro = repOtr(p), otr = ro && ro.finished ? ` · OTR ${pctOf(ro.otr)}` : '';
+  const acts = (tasks.length ? `${doneN} of ${tasks.length}${board ? '' : ' actions'}` : 'No actions yet') + otr;
   return `<div role="button" tabindex="0" class="card ${cls}${hold || closed ? ' off' : ''}${anim ? ' st' : ''}" style="--i:${Math.min(n, 12)};--n:p-${esc(String(p.id).replace(/[^\w-]/g,''))}" data-proj="${esc(p.id)}"${board && canPin ? ` title="Drag to another column to move it"` : ''}>
-    <div class="pc-h"><h3 class="t">${esc(p.name)}</h3>${p.pinned || canPin ? `<button type="button" class="pc-pin${p.pinned ? ' on' : ''}" ${canPin ? `data-pinp="${esc(p.id)}"` : 'disabled'} aria-pressed="${!!p.pinned}" aria-label="${p.pinned ? 'Unpin' : 'Pin'} ${esc(p.name)}" title="${p.pinned ? 'Pinned · tap to unpin' : 'Pin to the top and the sidebar'}">${ico('pin',14)}</button>` : ''}${showChip ? `<span class="pill ${chip[0]}">${chip[1] ? ico(chip[1], 13) : ''}${chip[2]}</span>` : ''}</div>
+    <div class="pc-h"><h3 class="t">${esc(p.name)}</h3>${p.pinned || canPin ? `<button type="button" class="pc-pin${p.pinned ? ' on' : ''}" ${canPin ? `data-pinp="${esc(p.id)}"` : 'disabled'} aria-pressed="${!!p.pinned}" aria-label="${p.pinned ? 'Unpin' : 'Pin'} ${esc(p.name)}" title="${p.pinned ? 'Pinned · tap to unpin' : 'Pin to the top and the sidebar'}">${ico('pin',14)}</button>` : ''}${p.critical && !closed ? `<span class="pill bad" title="${esc(p.criticalWhy || 'Needs management attention')}">${ico('flag',13)}${board ? '' : 'Critical'}</span>` : ''}${showChip ? `<span class="pill ${chip[0]}">${chip[1] ? ico(chip[1], 13) : ''}${chip[2]}</span>` : ''}</div>
     ${(tg => tg ? `<div class="pc-tags">${tg}</div>` : '')(tagChips(p.tags, board ? 2 : 3))}
     <div class="pc-nx${na ? '' : ' q'}"><span class="a">${na && !board ? '<b>Next</b>' : ''}${esc(nx[0])}</span>${nx[1] ? `<span class="dt ${nx[2]}">${esc(nx[1])}</span>` : ''}</div>
     <div class="pc-pr"><div class="pc-pb"><i style="width:${projPct(p)}%"></i></div><div class="pc-prl">${board ? `<span>${acts}${stage ? ' · ' + stage : ''}</span>` : `<span>${acts}</span><span>${stage || '<span class="pj-unset">Stage not set</span>'}</span>`}</div></div>
@@ -4071,7 +4126,8 @@ function pageProject(){
   const h = projHealth(p), today = todayStr(), canE = can('projects','edit'), canT = can('actions','complete'), canEd = can('actions','edit');
   const why = healthWhy(p), tasks = p.tasks || [], openN = tasks.filter(t => !t.done).length, doneN = tasks.length - openN;
   const na = nextAction(p), keyOf = t => subKey(t, tasks.indexOf(t));
-  const wd = p.deliveryDate ? workDaysBetween(today, p.deliveryDate) : null, closed = isClosedProj(p);
+  const wd = p.deliveryDate ? workDaysBetween(today, p.deliveryDate) : null, closed = isClosedProj(p), dmv = deliveryMoves(p);
+  const rh = repHealth(p), ro = repOtr(p), turn = projTurnover(p), lead = isLead();
   const si = NPD_STAGES.indexOf(p.stage || '');
   const gantt = `../gantt.html?project=${encodeURIComponent(p.id)}&name=${encodeURIComponent(p.name || '')}&code=${encodeURIComponent(p.code || '')}&customer=${encodeURIComponent(p.customer || '')}`;   // the Gantt keeps one book per customer
   const unset = '<span class="pj-unset">Not set</span>';
@@ -4086,7 +4142,7 @@ function pageProject(){
   return `${staleBanner()}<div class="dash pj">
     <header class="pj-head" style="view-transition-name:herobox">
       <div class="pj-h1">${p.code ? `<button type="button" class="pj-code" data-act="copy-code" data-v="${esc(p.code)}" aria-label="Copy project code ${esc(p.code)}" title="Copy code">${esc(p.code)}</button>` : ''}<h1 class="pj-name" style="view-transition-name:hero">${esc(p.name)}</h1>
-        <div class="pj-hl"><span class="pill ${ST_PILL[h] || ''}">${ico(h === 'over' || h === 'risk' ? 'clock' : 'check', 13)}${HEALTH_LABEL[h]}</span><span>${esc(why[0])}</span>${why.length > 1 ? `<span class="r">· ${esc(why.slice(1).join(' · ').replace(/^./, c => c.toLowerCase()))}</span>` : ''}${p.status === 'on-hold' || p.status === 'not-started' ? `<span class="pill">${esc(statusLabel(p.status))}</span>` : ''}${p.kiv ? `<span class="pill warn" title="${esc(p.kivComment || '')}">KIV</span>` : ''}${tagChips(p.tags, 8)}</div></div>
+        <div class="pj-hl">${p.critical ? `<span class="pill bad pj-crit" title="${esc(p.criticalWhy || 'Needs management attention')}">${ico('flag',13)}Critical</span>` : ''}<span class="pill ${ST_PILL[h] || ''}">${ico(h === 'over' || h === 'risk' ? 'clock' : 'check', 13)}${HEALTH_LABEL[h]}</span><span>${esc(why[0])}</span>${why.length > 1 ? `<span class="r">· ${esc(why.slice(1).join(' · ').replace(/^./, c => c.toLowerCase()))}</span>` : ''}${p.status === 'on-hold' || p.status === 'not-started' ? `<span class="pill">${esc(statusLabel(p.status))}</span>` : ''}${p.kiv ? `<span class="pill warn" title="${esc(p.kivComment || '')}">KIV</span>` : ''}${tagChips(p.tags, 8)}</div></div>
       <div class="pj-acts">${canE ? `<button class="btn sm" type="button" data-fm="proj|${esc(p.id)}">${ico('pencil',15)} Edit</button><button class="btn sm${p.pinned ? ' on' : ''}" type="button" data-act="pin-proj" aria-pressed="${!!p.pinned}">${ico('pin',15)} ${p.pinned ? 'Pinned' : 'Pin'}</button>` : ''}<a class="btn sm" href="${gantt}">${ico('gantt',15)} Timeline</a></div>
     </header>
     <section class="pj-l2">
@@ -4095,9 +4151,10 @@ function pageProject(){
           <div class="pj-nb">${canEd ? `<button type="button" class="pj-v pj-vb" data-fm="ptask|${esc(keyOf(na))}">${esc(na.name)}</button>` : `<span class="pj-v">${esc(na.name)}</span>`}
           <div class="pj-meta">${na.pic ? `<span class="pj-av" aria-hidden="true">${initials(na.pic)}</span>${esc(na.pic)}` : 'No owner'}<span>·</span>${na.deadline ? `<span class="${na.deadline < today ? 'late' : ''}">due ${fmtDate(na.deadline)}</span>` : '<span>no date</span>'}${na.status === 'awaiting-reply' ? '<span>· awaiting reply</span>' : ''}</div></div></div>`
           : `<span class="pj-v pj-unset">No open actions</span>${can('actions','add') ? `<div><button class="btn sm" type="button" data-fm="ptask">${ico('plus',15)} Add action</button></div>` : ''}`}</div>
-      <div class="card pj-c st" style="--i:2"><div class="pj-lab">Delivery${canE ? `<button type="button" class="pj-mini" data-act="pj-delivery" data-v="${esc(p.deliveryDate || '')}" data-dplabel="Delivery date">${p.deliveryDate ? 'Move date' : 'Set date'}</button>` : ''}</div>
+      <div class="card pj-c st" style="--i:2"><div class="pj-lab">Delivery${canE ? `<button type="button" class="pj-mini" data-fm="deliv">${p.deliveryDate ? 'Move date' : 'Set date'}</button>` : ''}</div>
         <span class="pj-v">${p.deliveryDate ? fmtDay(p.deliveryDate) : '<span class="pj-unset">Not set</span>'}</span>
-        <span class="pj-meta${wd != null && wd < 0 && !closed ? ' late' : ''}">${closed ? 'Project completed' : wd == null ? 'No delivery date yet' : wd < 0 ? `${wdN(-wd)} late` : wd === 0 ? 'Due today' : `${wdN(wd)} left`}</span></div>
+        <span class="pj-meta${wd != null && wd < 0 && !closed ? ' late' : ''}">${closed ? 'Project completed' : wd == null ? 'No delivery date yet' : wd < 0 ? `${wdN(-wd)} late` : wd === 0 ? 'Due today' : `${wdN(wd)} left`}</span>
+        ${dmv.length ? `<span class="pj-meta pj-dmv" title="${esc(dmv.map(m => `${fmtDate(m.on, true)}: ${fmtDate(m.from, true)} → ${fmtDate(m.to, true)}${m.why ? ' · ' + m.why : ''}`).join('\n'))}">First agreed ${fmtDate(deliveryFirst(p), true)} · moved ${dmv.length}× · last on ${fmtDate(dmv[dmv.length - 1].on)}${dmv[dmv.length - 1].why ? ': ' + esc(dmv[dmv.length - 1].why) : ''}</span>` : ''}</div>
       ${canE ? `<button type="button" class="card pj-c pj-stage st" style="--i:3" data-act="pj-stage" aria-label="Stage: ${esc(p.stage || 'not set')}${si >= 0 ? `, ${si + 1} of ${NPD_STAGES.length}` : ''}. Change the stage">${stageInner}</button>` : `<div class="card pj-c pj-stage st" style="--i:3">${stageInner}</div>`}
     </section>
     ${railHTML(p)}
@@ -4106,6 +4163,14 @@ function pageProject(){
       <div class="pj-side">
         <div class="card pj-sc st" style="--i:6">
           <div class="pj-sb"><div class="pj-sbh"><b>Progress</b><span>${tasks.length ? `${doneN} of ${tasks.length} actions` : 'no actions yet'}</span></div><div class="pj-pb" role="img" aria-label="${projPct(p)}% of actions done"><i style="width:${projPct(p)}%"></i></div></div>
+          <div class="pj-sb pj-rep"><div class="pj-sbh"><b>Weekly report</b><span>${rh.src === 'gantt' ? 'from the Gantt' : 'no Gantt plan'}</span></div>
+            <div class="pj-rk">
+              <div class="pj-rr${p.critical ? ' on' : ''}"><span>Critical</span>${lead ? `<button type="button" class="pj-mini" data-fm="crit">${p.critical ? 'Yes · edit' : 'No · mark'}</button>` : `<b>${p.critical ? 'Yes' : 'No'}</b>`}</div>
+              ${p.critical && p.criticalWhy ? `<p class="pj-note pj-cwhy">${esc(p.criticalWhy)}</p>` : ''}
+              <div class="pj-rr"><span>Health</span><b class="t-${rh.tone}">${esc(rh.label)}${rh.pct != null ? ` · ${rh.pct}%` : ''}</b></div>
+              <div class="pj-rr"><span>OTR</span><b>${ro && ro.finished ? `${pctOf(ro.otr)} <small>${ro.onTime} of ${ro.finished} tasks on time</small>` : `<span class="pj-unset">${ro ? 'no finished tasks yet' : 'needs a Gantt plan'}</span>`}</b></div>
+              <div class="pj-rr"><span>Turnover / yr</span>${turn ? `<b>${fmtTurn(turn)}</b>` : canE ? `<button type="button" class="pj-mini" data-fm="proj|${esc(p.id)}">Add products</button>` : '<b class="pj-unset">Not set</b>'}</div>
+            </div>${rh.src === 'gantt' && rh.at ? `<p class="pj-note">Gantt figures as of ${fmtDate(rh.at.slice(0, 10))}.</p>` : ''}</div>
           <div class="pj-sb"><div class="pj-sbh"><b>Ball in court</b><span>${p.ballWith ? 'since ' + fmtDate(p.ballSince) : 'not set'}</span></div>
             ${canE ? segHTML('pbseg', [['us','Us'],['factory','Factory'],['customer','Customer'],['supplier','Supplier']], p.ballWith || '', true) : `<div class="ro">${esc(BALL_LABELS[p.ballWith] || 'Not set')}</div>`}
             <p class="pj-note" id="balltxt">${!p.ballWith ? 'Set who owes the next move.' : p.ballWith === 'us' ? `You owe the next move · ${ballDays(p)} day${ballDays(p) === 1 ? '' : 's'}.` : `Waiting on ${esc(BALL_LABELS[p.ballWith])} for ${ballDays(p)} day${ballDays(p) === 1 ? '' : 's'}.`}</p></div>
@@ -4384,33 +4449,13 @@ function loadPDF(){
 }
 async function pdfLogo(){
   if (PDF_LOGO !== undefined) return PDF_LOGO;
-  try { const b = await (await fetch('../icons/icon-192.png')).blob(); PDF_LOGO = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); }
+  try { const b = await (await fetch('../icons/tpac-logo.png')).blob(); PDF_LOGO = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); }
   catch(e){ PDF_LOGO = null; }
   return PDF_LOGO;
 }
 const PDF_TONE = { bad: [[254,226,226],[155,28,28]], warn: [[254,243,199],[146,64,14]], ok: [[220,252,231],[22,101,52]], info: [[237,233,254],[91,33,182]], mu: [[241,245,249],[71,85,105]] };
 const pdfDay = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'}) : '';
 const pdfText = s => String(s == null ? '' : s).replace(/→/g, '>').replace(/[★✓]/g, '').replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF–—‘’“”•…]/g, '');   // the built-in PDF font covers Western characters only
-function pdfProjects(){
-  const L = projLists(), board = S.pview === 'board', list = projSort(board ? L.all : (L[S.pfilt] || L.active), board ? 'urgent' : S.psort), today = todayStr();
-  const grp = p => isClosedProj(p) ? 'done' : p.status === 'on-hold' ? 'hold' : projHealth(p);
-  const G = [['over','Late','bad'],['risk','At risk','warn'],['ok','On track','ok'],['hold','On hold','mu'],['done','Completed','ok']];
-  const tag = allTags().find(t => t.id === S.ptag);
-  const scope = [board ? 'Board' : ({active:'Active', hold:'On hold', done:'Completed', all:'All'})[S.pfilt] || 'Active', S.fac !== 'all' ? S.fac : '', tag ? 'Tag: ' + tag.name : '', !board ? 'Sorted: ' + ((P_SORTS.find(x => x[0] === S.psort) || [0, ''])[1]) : ''].filter(Boolean).join(' · ');
-  const cnt = k => list.filter(p => grp(p) === k).length;
-  const summary = [`${list.length} project${list.length === 1 ? '' : 's'}`, ...G.map(([k, l]) => cnt(k) ? `${cnt(k)} ${l.toLowerCase()}` : '').filter(Boolean)].join('  ·  ');
-  const head = ['Project', 'Factory', 'Stage', 'Health', 'Next action', 'Delivery', 'Progress', 'Ball with'];
-  const body = [];
-  G.forEach(([k, l, tone]) => { const ps = list.filter(p => grp(p) === k); if (!ps.length) return;
-    body.push([{ content: `${l}  ·  ${ps.length}`, colSpan: head.length, styles: { fillColor: PDF_TONE[tone][0], textColor: PDF_TONE[tone][1], fontStyle: 'bold' } }]);
-    ps.forEach(p => { const na = !isClosedProj(p) && nextAction(p), si = NPD_STAGES.indexOf(p.stage || ''), tasks = p.tasks || [], wd = p.deliveryDate ? workDaysBetween(today, p.deliveryDate) : null;
-      body.push([`${p.name || ''}\n${[p.code, p.customer].filter(Boolean).join(' · ')}`, facOf(p), si >= 0 ? `${p.stage}\n${si + 1} of ${NPD_STAGES.length}` : p.stage || 'Not set',
-        { content: `${l}\n${healthWhy(p)[0]}`, tone: k === 'hold' ? 'mu' : k === 'done' ? 'ok' : tone },
-        na ? `${na.name}\n${na.pic ? na.pic + ' · ' : ''}${na.deadline ? (na.deadline < today ? `${pdfDay(na.deadline)} · ${Math.max(1, workDaysBetween(na.deadline, today))} working days late` : 'due ' + pdfDay(na.deadline)) : 'no date'}` : isClosedProj(p) ? 'Completed' : 'No open actions',
-        p.deliveryDate ? `${pdfDay(p.deliveryDate)}${isClosedProj(p) ? '' : wd < 0 ? `\n${-wd} working day${wd === -1 ? '' : 's'} late` : wd === 0 ? '\nDue today' : `\n${wd} working days left`}` : 'Not set',
-        tasks.length ? `${projPct(p)}%\n${tasks.filter(t => t.done).length} of ${tasks.length} actions` : 'No actions', BALL_LABELS[p.ballWith] || '']); }); });
-  return { title: 'Projects report', file: 'Projects', scope, summary, head, body, cols: { 0: { cellWidth: 150, fontStyle: 'bold' }, 1: { cellWidth: 70 }, 2: { cellWidth: 72 }, 3: { cellWidth: 92 }, 4: { cellWidth: 160 }, 5: { cellWidth: 82 }, 6: { cellWidth: 62 } } };
-}
 function pdfInquiries(){
   const list = inqFiltered(), t = allTags().find(x => x.id === S.itag);
   const scope = [(INQ_FILTERS.find(f => f[0] === S.filter) || [0, 'Open'])[1], S.q ? `Search: “${S.q}”` : '', S.fac !== 'all' ? S.fac : '', t ? 'Tag: ' + t.name : '', 'Sorted: ' + ((INQ_SORTS.find(x => x[0] === (S.isort || 'sla')) || [0, ''])[1])].filter(Boolean).join(' · ');
@@ -4423,16 +4468,174 @@ function pdfInquiries(){
       `${nx[0]}${nx[1] ? '\n' + nx[1] : ''}`, OUTCOME_LABELS[i.outcome] || '', v ? fmtRM(v) : '']; });
   return { title: 'Inquiries report', file: 'Inquiries', scope, summary, head, body, cols: { 0: { cellWidth: 150, fontStyle: 'bold' }, 1: { cellWidth: 82 }, 2: { cellWidth: 70 }, 3: { cellWidth: 64 }, 4: { cellWidth: 60 }, 5: { cellWidth: 78 }, 6: { cellWidth: 150 }, 7: { cellWidth: 52 } } };
 }
+/* ══════════ WEEKLY PROJECT REPORT (PDF) ══════════
+   A filter window first (company, status, classification, critical only, customer; the last choice is remembered on this
+   device), then A4 landscape: one section per factory (Combi-Pack, Super Uniart, then any other factory, then "No factory
+   set"), each starting on a new page. Each section: project count (and by classification), OTR from the Gantt (finished
+   tasks on time ÷ finished tasks, pooled over the section), health, expected turnover, the critical projects with their
+   reason, then every project: critical first, then Late / At risk / On track, each by delivery date. Long lists carry on to
+   the next page with the header repeated. */
+const REP_FAC_ORDER = ['Combi-Pack', 'Super Uniart'];
+const REP_ST = [['active','Active'],['hold','On hold'],['done','Completed in the last 30 days']];
+const repSt = p => isClosedProj(p) ? 'done' : p.status === 'on-hold' ? 'hold' : 'active';
+function repFilterDefaults(){
+  let v = null; try { v = JSON.parse(store.get('npd2-repfilt', '') || 'null'); } catch(e){}
+  return Object.assign({ fac: null, st: ['active','hold'], cls: null, crit: false, cust: [] }, v || {});
+}
+function repFactories(){
+  const s = new Set(); DB.data.projects.forEach(p => s.add(facOf(p)));
+  const named = [...s].filter(Boolean), rest = named.filter(f => !REP_FAC_ORDER.includes(f)).sort();
+  return [...REP_FAC_ORDER.filter(f => named.includes(f)), ...rest, ...(s.has('') ? [''] : [])];
+}
+function repMatch(p, F){
+  const today = todayStr(), st = repSt(p);
+  if (!F.fac.includes(facOf(p))) return false;
+  if (!F.st.includes(st)) return false;
+  if (st === 'done'){ const d = statusSince(p, 'Completed') || p.deliveryDate || ''; if (!d || d < addDays(today, -30)) return false; }
+  if (!F.cls.includes(p.classification || 'new-mold')) return false;
+  if (F.crit && !p.critical) return false;
+  if (F.cust.length && !F.cust.includes(String(p.customer || '').trim())) return false;
+  return true;
+}
+function formReport(){
+  const facs = repFactories(), D = repFilterDefaults(), ps = DB.data.projects;
+  const cnt = fn => ps.filter(fn).length;
+  const custs = [...new Set(ps.map(p => String(p.customer || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const clsOpts = [...PROJ_CLASS, ...[...new Set(ps.map(p => p.classification || 'new-mold'))].filter(c => !CLASS_LABELS[c]).map(c => [c, c])];
+  const keep = (vals, opts) => (vals || opts.map(o => o[0])).filter(v => opts.some(o => o[0] === v));
+  const facOpts = facs.map(f => [f, f || 'No factory set', `${cnt(p => facOf(p) === f && !isClosedProj(p))} active`]);
+  openForm({ eyebrow: 'Weekly report', title: 'Projects report (PDF)', submit: 'Download PDF',
+    fields: [
+      {k:'fac', label:'Company', type:'checks', value: keep(D.fac, facOpts), options: facOpts, hint:'Each company gets its own section, starting on a new page.'},
+      {k:'st', label:'Status', type:'checks', value: keep(D.st, REP_ST), options: REP_ST},
+      {k:'cls', label:'Classification', type:'checks', value: keep(D.cls, clsOpts), options: clsOpts},
+      {k:'crit', label:'Critical projects only', type:'check', value: !!D.crit},
+      ...(custs.length ? [{k:'cust', label:'Customer', type:'checks', value: (D.cust || []).filter(c => custs.includes(c)), options: custs.map(c => [c, c, `${cnt(p => String(p.customer || '').trim() === c)}`]), hint:'Leave all unticked for every customer.'}] : []),
+    ],
+    onSubmit: v => {
+      const F = { fac: v.fac || [], st: v.st || [], cls: v.cls || [], crit: !!v.crit, cust: v.cust || [] };
+      if (!F.fac.length) return {fac: 'Pick at least one company'};
+      if (!F.st.length) return {st: 'Pick at least one status'};
+      if (!F.cls.length) return {cls: 'Pick at least one classification'};
+      const n = DB.data.projects.filter(p => repMatch(p, F)).length;
+      if (!n) return {_: 'No projects match these filters.'};
+      store.set('npd2-repfilt', JSON.stringify(F));
+      setTimeout(() => exportWeeklyPDF(F), 80);
+    } });
+}
+const isoWeek = iso => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); const w1 = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d - w1) / 864e5 - 3 + (w1.getDay() + 6) % 7) / 7); };
+/* sort inside a section: critical first, then health (late, at risk, on track, on hold, completed), then delivery date */
+function repSort(list){
+  const by = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  return list.map(p => ({p, h: repHealth(p)})).sort((a, b) => (b.p.critical && !isClosedProj(b.p) ? 1 : 0) - (a.p.critical && !isClosedProj(a.p) ? 1 : 0) || a.h.rank - b.h.rank || by(a.p.deliveryDate || '9', b.p.deliveryDate || '9') || by(a.p.name || '', b.p.name || ''));
+}
+function repDelivery(p, today){
+  if (!p.deliveryDate) return 'Not set';
+  const wd = workDaysBetween(today, p.deliveryDate), mv = deliveryMoves(p), last = mv[mv.length - 1];
+  return `${pdfDay(p.deliveryDate)}${isClosedProj(p) ? '' : wd < 0 ? `\n${-wd} working day${wd === -1 ? '' : 's'} late` : wd === 0 ? '\nDue today' : `\n${wd} working days left`}`
+    + (mv.length ? `\nFirst agreed ${pdfDay(deliveryFirst(p))}\nMoved ${mv.length}x, last on ${pdfDay(last.on)}${last.why ? ': ' + last.why : ''}` : '');
+}
+function repNext(p, today){
+  if (isClosedProj(p)) return 'Completed';
+  if (p.status === 'on-hold') return `On hold${p.kivComment ? '\n' + p.kivComment : ''}`;
+  const na = nextAction(p); if (!na) return 'No open actions';
+  return `${na.name}\n${na.pic ? na.pic + ' · ' : ''}${na.deadline ? (na.deadline < today ? `${pdfDay(na.deadline)} · ${Math.max(1, workDaysBetween(na.deadline, today))} working days late` : 'due ' + pdfDay(na.deadline)) : 'no date'}`;
+}
+async function exportWeeklyPDF(F){
+  toast('Preparing the weekly report…', {icon:'file'});
+  let JsPDF; try { JsPDF = await loadPDF(); } catch(e){ toast('Could not load the PDF tool. Check your connection and try again.', {icon:'x'}); return; }
+  await loadGsum(true);
+  const logo = await pdfLogo(), today = todayStr(), list = DB.data.projects.filter(p => repMatch(p, F));
+  const doc = new JsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' }), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 32;
+  const ORANGE = [240, 125, 58], INK = [17, 24, 39], MU = [100, 116, 139], LINE = [226, 232, 240];
+  const facs = F.fac.filter(f => list.some(p => facOf(p) === f));
+  const filt = [F.st.length < REP_ST.length ? F.st.map(k => REP_ST.find(x => x[0] === k)[1]).join(', ') : 'All statuses',
+    F.cls.length < PROJ_CLASS.length ? F.cls.map(c => CLASS_LABELS[c] || c).join(', ') : '', F.crit ? 'Critical only' : '', F.cust.length ? 'Customers: ' + F.cust.join(', ') : ''].filter(Boolean).join(' · ');
+  let secName = '';
+  const header = () => {
+    if (logo) try { doc.addImage(logo, 'PNG', M, 18, 76, 29); } catch(e){}
+    const X = M + (logo ? 90 : 0);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(...INK); doc.text('NPD Weekly Project Report', X, 31);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...MU); doc.text(pdfText(`Week ${isoWeek(today)} · ${pdfDay(today)}${filt ? ' · ' + filt : ''}`), X, 44, { maxWidth: W - X - 200 });
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(...ORANGE); doc.text(pdfText(secName), W - M, 31, { align: 'right' });
+    doc.setDrawColor(...ORANGE); doc.setLineWidth(1.2); doc.line(M, 55, W - M, 55);
+  };
+  const tile = (x, y, w, h, label, value, sub, tone) => {
+    doc.setDrawColor(...LINE); doc.setLineWidth(0.8); doc.setFillColor(...(tone ? PDF_TONE[tone][0] : [248, 250, 252])); doc.roundedRect(x, y, w, h, 5, 5, 'FD');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.2); doc.setTextColor(...MU); doc.text(label.toUpperCase(), x + 10, y + 14);
+    doc.setFontSize(18); doc.setTextColor(...(tone ? PDF_TONE[tone][1] : INK)); doc.text(pdfText(value), x + 10, y + 36);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...MU); doc.text(pdfText(sub || ''), x + 10, y + 49, { maxWidth: w - 18 });
+  };
+  const TONE_OF = {bad:'bad', warn:'warn', ok:'ok', mu:'mu'};
+  const tableBase = { margin: { top: 66, left: M, right: M, bottom: 34 }, theme: 'grid', rowPageBreak: 'avoid',
+    styles: { font: 'helvetica', fontSize: 7.9, cellPadding: { top: 4, bottom: 4, left: 5, right: 5 }, textColor: [30, 41, 59], lineColor: LINE, lineWidth: 0.5, valign: 'top', overflow: 'linebreak' },
+    headStyles: { fillColor: [31, 41, 55], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
+    didParseCell: c => { const tn = c.cell.raw && c.cell.raw.tone; if (c.section === 'body' && tn && PDF_TONE[tn]){ c.cell.styles.fillColor = PDF_TONE[tn][0]; c.cell.styles.textColor = PDF_TONE[tn][1]; c.cell.styles.fontStyle = 'bold'; } },
+    didDrawCell: c => { if (c.section === 'body' && c.column.index === 0 && c.cell.raw && c.cell.raw.crit){ doc.setFillColor(220, 38, 38); doc.rect(c.cell.x, c.cell.y, 3, c.cell.height, 'F'); } },
+    didDrawPage: () => header() };
+  const clean = c => c && typeof c === 'object' ? {...c, content: pdfText(c.content)} : pdfText(c);
+  facs.forEach((fac, si) => {
+    secName = fac || 'No factory set';
+    if (si) doc.addPage();
+    header();
+    const ps = repSort(list.filter(p => facOf(p) === fac)), open = ps.filter(x => !isClosedProj(x.p));
+    // KPIs
+    let fin = 0, on = 0, plans = 0; ps.forEach(({p}) => { const o = repOtr(p); if (o){ plans++; fin += o.finished; on += o.onTime; } });
+    const otr = fin ? on / fin : null, turn = ps.reduce((t, x) => t + projTurnover(x.p), 0), withTurn = ps.filter(x => projTurnover(x.p) > 0).length;
+    const crit = ps.filter(x => x.p.critical && !isClosedProj(x.p)), hc = k => open.filter(x => x.h.tone === k).length;
+    const tw = (W - 2 * M - 4 * 8) / 5, ty = 66, th = 58;
+    const npd = ps.filter(x => ['new-mold','npd-current'].includes(x.p.classification || 'new-mold')).length;
+    tile(M, ty, tw, th, 'Projects', String(ps.length), `${npd} NPD · ${open.length} open`);
+    tile(M + (tw + 8), ty, tw, th, 'On-time rate (OTR)', otr == null ? '—' : Math.round(otr * 100) + '%', fin ? `${on} of ${fin} tasks on time · ${plans} plan${plans === 1 ? '' : 's'}` : 'No finished Gantt tasks yet', otr == null ? '' : otr >= 0.9 ? 'ok' : otr >= 0.7 ? 'warn' : 'bad');
+    tile(M + 2 * (tw + 8), ty, tw, th, 'Health (open projects)', `${hc('bad')} · ${hc('warn')} · ${hc('ok')}`, 'late / critical · at risk · on track', hc('bad') ? 'bad' : hc('warn') ? 'warn' : 'ok');
+    tile(M + 3 * (tw + 8), ty, tw, th, 'Expected turnover', turn ? fmtTurn(turn) + ' / yr' : '—', withTurn ? `price x volume · ${withTurn} project${withTurn === 1 ? '' : 's'}` : 'No price and volume yet');
+    tile(M + 4 * (tw + 8), ty, tw, th, 'Critical projects', String(crit.length), crit.length ? 'need management attention' : 'none flagged', crit.length ? 'bad' : '');
+    // by classification
+    const byC = {}; ps.forEach(({p}) => { const c = p.classification || 'new-mold'; byC[c] = (byC[c] || 0) + 1; });
+    const order = [...PROJ_CLASS.map(x => x[0]), ...Object.keys(byC).filter(c => !CLASS_LABELS[c])];
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...INK); doc.text('By classification', M, ty + th + 16);
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(30, 41, 59);
+    doc.text(pdfText(order.filter(c => byC[c]).map(c => `${CLASS_LABELS[c] || c}: ${byC[c]}`).join('   ·   ')), M + 78, ty + th + 16, { maxWidth: W - 2 * M - 78 });
+    let y = ty + th + 30;
+    // critical projects
+    if (crit.length){
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(155, 28, 28); doc.text('Critical projects: need management attention', M, y + 4);
+      doc.autoTable({ ...tableBase, startY: y + 10,
+        head: [['Project', 'Why it needs attention', 'Next action', 'Delivery', 'Health']],
+        body: crit.map(({p, h}) => [{content: `${p.name || ''}\n${[p.code, p.customer].filter(Boolean).join(' · ')}`, crit: true}, p.criticalWhy || '—', repNext(p, today), repDelivery(p, today), {content: `${h.label}${h.pct != null ? ' · ' + h.pct + '%' : ''}`, tone: TONE_OF[h.tone]}].map(clean)),
+        columnStyles: { 0: { cellWidth: 170, fontStyle: 'bold' }, 1: { cellWidth: 230 }, 2: { cellWidth: 170 }, 3: { cellWidth: 120 } },
+        headStyles: { ...tableBase.headStyles, fillColor: [155, 28, 28] } });
+      y = doc.lastAutoTable.finalY + 18;
+    }
+    if (y > H - 120){ doc.addPage(); header(); y = 70; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...INK); doc.text(`Projects · ${ps.length}`, M, y + 4);
+    doc.autoTable({ ...tableBase, startY: y + 10,
+      head: [['Project', 'Health', 'OTR', 'Next action', 'Delivery (agreed with customer)', 'Turnover / yr', 'Progress']],
+      body: ps.map(({p, h}) => { const o = repOtr(p), tasks = p.tasks || [], tv = projTurnover(p);
+        return [{content: `${p.critical && !isClosedProj(p) ? 'CRITICAL · ' : ''}${p.name || ''}\n${[p.code, p.customer].filter(Boolean).join(' · ')}\n${CLASS_LABELS[p.classification || 'new-mold'] || p.classification || ''}`, crit: !!(p.critical && !isClosedProj(p))},
+          {content: `${h.label}${h.pct != null ? '\n' + h.pct + '% weekly' : ''}${h.src === 'v2' && !isClosedProj(p) && p.status !== 'on-hold' ? '\nno Gantt plan' : ''}`, tone: TONE_OF[h.tone]},
+          o && o.finished ? `${Math.round(o.otr * 100)}%\n${o.onTime} of ${o.finished}` : o ? 'No finished\ntasks' : '—',
+          repNext(p, today), repDelivery(p, today), tv ? fmtTurn(tv) : '—',
+          tasks.length ? `${projPct(p)}%\n${tasks.filter(t => t.done).length} of ${tasks.length} actions` : 'No actions'].map(clean); }),
+      columnStyles: { 0: { cellWidth: 168, fontStyle: 'bold' }, 1: { cellWidth: 74 }, 2: { cellWidth: 50 }, 3: { cellWidth: 186 }, 4: { cellWidth: 158 }, 5: { cellWidth: 60 } } });
+  });
+  const n = doc.internal.getNumberOfPages(), stamp = `Exported by ${pdfText(meName())} · ${pdfDay(today)} ${nowHM()}`;
+  for (let k = 1; k <= n; k++){ doc.setPage(k); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...MU);
+    doc.text(`TPAC Packaging · NPD Tracker · ${stamp} · Health and OTR from the Gantt dashboard where a plan exists`, M, H - 16); doc.text(`Page ${k} of ${n}`, W - M, H - 16, { align: 'right' }); }
+  doc.save(`NPD_Weekly_Report_W${isoWeek(today)}_${today}.pdf`);
+  toast(`Weekly report downloaded · ${list.length} project${list.length === 1 ? '' : 's'} in ${facs.length} section${facs.length === 1 ? '' : 's'}`, {icon:'check'});
+}
 async function exportPDF(kind){
   if (!DB.data) return;
+  if (kind === 'projects') return formReport();
   if (kind === 'inquiries' && !inqOn()){ toast('Inquiries are hidden in Projects only focus', {icon:'x'}); return; }
   toast('Preparing the PDF…', {icon:'file'});
   let JsPDF; try { JsPDF = await loadPDF(); } catch(e){ toast('Could not load the PDF tool. Check your connection and try again.', {icon:'x'}); return; }
-  const R = kind === 'inquiries' ? pdfInquiries() : pdfProjects(), logo = await pdfLogo();
-  const doc = new JsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' }), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 36, X = M + (logo ? 36 : 0);
+  const R = pdfInquiries(), logo = await pdfLogo();
+  const doc = new JsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' }), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 36, X = M + (logo ? 84 : 0);
   const stamp = `Exported by ${pdfText(meName())} · ${pdfDay(todayStr())} ${nowHM()}`;
   const header = () => {
-    if (logo) try { doc.addImage(logo, 'PNG', M, 20, 28, 28); } catch(e){}
+    if (logo) try { doc.addImage(logo, 'PNG', M, 22, 72, 27.5); } catch(e){}
     doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(17, 24, 39); doc.text(R.title, X, 34);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(100, 116, 139); doc.text(pdfText(`NPD Tracker · ${pdfDay(todayStr())}${R.scope ? ' · ' + R.scope : ''}`), X, 48);
     doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.8); doc.line(M, 58, W - M, 58);
@@ -5088,7 +5291,7 @@ const INQ_ST = [['OPEN','Open'],['ON-HOLD','On hold'],['CLOSED','Closed']];
 const INQ_TYPES = [['CUST','Custom (CUST)'],['STD','Standard (STD)'],['IMP','Improvement (IMP)'],['PP','PP'],['PET','PET']];
 const PRIO_OPTS = [['3','High'],['2','Medium'],['1','Low']];
 const PROJ_ST = [['not-started','Not started'],['in-progress','In progress'],['on-hold','On hold'],['completed','Completed']];
-const PROJ_CLASS = [['new-mold','New mold'],['improvement','Improvement project'],['masterbatch','New masterbatch'],['new-iml','New IML'],['icu','ICU']];
+const PROJ_CLASS = [['new-mold','NPD - New Mold'],['npd-current','NPD - Current Tooling'],['improvement','Improvement project'],['masterbatch','New masterbatch'],['new-iml','New IML'],['icu','ICU']];
 const PIPE_ST = [['','—'],['Not Started','Not started'],['Ongoing','Ongoing'],['Done','Done'],['Pending / Constrained','Pending / constrained'],['Discarded','Discarded'],['N/A','N/A']];
 const withCur = (opts, cur) => cur && !opts.some(o => String(o[0]) === String(cur)) ? [...opts, [cur, cur]] : opts;
 function linksToText(links){ return (links || []).map(l => l.label && l.label !== l.url ? `${l.label} | ${l.url}` : l.url).join('\n'); }
@@ -5269,9 +5472,11 @@ function formProject(id, preset){
       {k:'factory', label:'Factory', type:'select', half:true, value: p ? p.factory || '' : pre.factory || '', options: factoryOpts(p ? p.factory : pre.factory)},
       {k:'customer', label:'Customer', half:true, value: p ? p.customer || '' : pre.customer || ''},
       {k:'salesPerson', label:'Sales person', half:true, value: p ? p.salesPerson || '' : ''},
-      {k:'deliveryDate', label:'Target delivery', type:'date', half:true, value: p ? p.deliveryDate || '' : ''},
+      {k:'deliveryDate', label:'Delivery date (agreed with customer)', type:'date', half:true, value: p ? p.deliveryDate || '' : ''},
+      {k:'deliveryWhy', label:'Why did the delivery date change?', req:true, value:'', ph:'e.g. customer moved the T1 trial', show: v => !!(p && p.deliveryDate && v.deliveryDate !== p.deliveryDate), hint:'Kept in the delivery history and shown on the weekly report.'},
       {k:'status', label:'Status', type:'select', half:true, value: p ? p.status || 'not-started' : 'not-started', options: withCur(PROJ_ST, p && p.status)},
       {k:'stage', label:'Stage', type:'select', half:true, value: p ? p.stage || '' : '', options: withCur([['', 'Not set'], ...NPD_STAGES.map(x => [x, x])], p && p.stage)},
+      {k:'products', label:'Products & volume', type:'products', value: clone(p ? p.products || [] : pre.products || []), hint:'Expected turnover = RM per piece × volume per year, summed.'},
       ...tagField(p ? p.tags : pre.tags),
       {k:'links', label:'Links', type:'textarea', rows:2, value: p ? linksToText(p.links) : '', ph:'Drawings | https://drive.google.com/…', hint:'One per line. Optional name first, then a | and the link.'},
       {k:'kiv', label:'Keep in view (KIV)', type:'check', value: p ? !!p.kiv : false, hint:'Parked for now. It stays visible with a KIV tag.'},
@@ -5282,12 +5487,40 @@ function formProject(id, preset){
       if (!p){ const nid = createProject({...v, links: textToLinks(v.links), fromInquiry: pre.fromInquiry || ''}); if (pre.fromInquiry) linkInquiry(pre.fromInquiry, nid);
         done1(`Project ${esc(v.code)} created${pre.fromInquiry ? ` from ${esc(pre.code)}` : ''}`, null, 'folder'); setTimeout(() => go('project', {proj: nid}), 60); return; }
       const patch = {};
-      ['code','date','name','brief','classification','factory','customer','salesPerson','deliveryDate','status','stage','tags','kiv','kivComment'].forEach(k => { if (k in ch) patch[k] = ch[k]; });
+      ['code','date','name','brief','classification','factory','customer','salesPerson','deliveryDate','status','stage','tags','kiv','kivComment','products'].forEach(k => { if (k in ch) patch[k] = ch[k]; });
+      if ('deliveryDate' in patch && p.deliveryDate) patch.deliveryWhy = v.deliveryWhy;
       if ('links' in ch && !sameLinks(textToLinks(v.links), p.links)) patch.links = textToLinks(v.links);
       if (!Object.keys(patch).length) return;
       editProject(p.id, patch);
       if (patch.status === 'completed' && S.motion === 'full') burst(innerWidth/2, innerHeight/3, 50, 220);
       done1('Project saved');
+    } });
+}
+/* ── critical: projects that need management attention (master and managers) ── */
+function formCritical(projId){
+  const p = findRec(DB.data, 'projects', projId); if (!p || !isLead()) return;
+  openForm({ eyebrow: p.code || p.name, title: 'Critical project', submit: 'Save',
+    fields: [{k:'critical', label:'Needs management attention', type:'check', value: !!p.critical, hint:'Critical projects are listed first, with the reason, on the weekly report.'},
+      {k:'criticalWhy', label:'Why does it need attention?', type:'textarea', rows:3, req:true, value: p.criticalWhy || '', ph:'e.g. customer escalated the launch date; needs a decision on the second mold', show: v => v.critical}],
+    onSubmit: (v, ch) => {
+      const patch = {}; if ('critical' in ch) patch.critical = !!v.critical;
+      if (v.critical && 'criticalWhy' in ch) patch.criticalWhy = String(v.criticalWhy || '').trim();
+      if (!Object.keys(patch).length) return;
+      editProject(p.id, patch); done1(v.critical ? 'Marked critical' : 'No longer critical', null, 'flag');
+    } });
+}
+/* ── delivery date agreed with the customer: a change asks why, and is kept in the delivery history ── */
+function formDelivery(projId){
+  const p = findRec(DB.data, 'projects', projId); if (!p || !can('projects','edit')) return;
+  const mv = deliveryMoves(p), first = deliveryFirst(p);
+  openForm({ eyebrow: p.code || p.name, title: p.deliveryDate ? 'Move delivery date' : 'Set delivery date', submit: 'Save',
+    fields: [{k:'deliveryDate', label:'Delivery date (agreed with customer)', type:'date', value: p.deliveryDate || '',
+        hint: mv.length ? `First agreed ${fmtDate(first, true)} · moved ${mv.length} time${mv.length === 1 ? '' : 's'}` : ''},
+      {k:'deliveryWhy', label:'Why did it change?', req:true, value:'', ph:'e.g. customer moved the T1 trial', show: v => !!(p.deliveryDate && v.deliveryDate !== p.deliveryDate)}],
+    onSubmit: v => {
+      if ((v.deliveryDate || '') === (p.deliveryDate || '')) return;
+      editProject(p.id, {deliveryDate: v.deliveryDate || '', deliveryWhy: v.deliveryWhy || ''});
+      done1(v.deliveryDate ? `Delivery date ${p.deliveryDate ? 'moved to' : 'set to'} ${fmtDate(v.deliveryDate, true)}` : 'Delivery date cleared', null, 'cal');
     } });
 }
 /* ── a project's segments: add, rename, reorder, remove (asks where a removed segment's actions go) ── */
@@ -5322,6 +5555,8 @@ function openFormFor(spec){
   if (kind === 'ptask') return formProjTask(S.proj, key || null);
   if (kind === 'ptaskin') return formProjTask(S.proj, null, {name: '', deadline: todayStr(), segment: key || ''});
   if (kind === 'segs') return formSegments(S.proj);
+  if (kind === 'crit') return formCritical(S.proj);
+  if (kind === 'deliv') return formDelivery(S.proj);
   if (kind === 'ss') return formSubStatus(S.proj, key || null);
   if (kind === 'ms') return formMilestone(S.proj, key || null);
   if (kind === 'proj') return formProject(key || null);

@@ -185,5 +185,20 @@ Present mode shows the TPAC logo.
   Depends on disagree. Deleting or moving a task renumbers both together.
 - Start and Finish columns are wider so 2027 dates ("11 Jan ’27") are not cut off in the mono font.
 
+## On-time rate (OTR) and the summary for the tracker
+- Setting a task to **5 Complete** records the day it was marked (`doneOn`) and the plan's finish date at that moment
+  (`planFin`). The task's side panel shows **Finished on** (today or earlier) next to the planned date, with
+  "on time" or "late". Changing the status away from Complete clears both.
+- **OTR** = tasks Complete on or before their planned finish ÷ tasks Complete (scored tasks only, like the gauges).
+  A task completed before this existed uses the end of its Actual bar, else its planned finish (counts as on time).
+  The planned finish is the one frozen at completion, so later plan edits don't change whether it was on time.
+- The dashboard's Task overview has two more tiles: **On-time rate (OTR)** and **Finished on time** (n of m).
+- After every save to the Sheet, and once a couple of seconds after a book opens, the Gantt updates one extra row on
+  the Gantt tab, key `npd-summary`: `{kind:'gantt-summary', projects:{<V2 project id>: {kind, health (g/a/r, or
+  hold), W, gate, otr, onTime, finished, name, customer, at}}}`. It reads the row, merges this book's projects in,
+  and writes only when something changed, so books on other devices keep their entries. The tracker (V2) reads
+  this one row for project cards and the weekly PDF. A timeline saved before OTR existed is marked `stale: true`
+  until it is opened once. No Apps Script change is needed (it is an ordinary ganttRead / ganttWrite key).
+
 ## Next phases
 Later: phone layout.

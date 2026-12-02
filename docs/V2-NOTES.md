@@ -193,7 +193,8 @@ pausing). "Send a test alert" shows one straight away. The on/off choice, the se
 this device (localStorage: npd2-dnotify, npd2-dn-sent, npd2-dn-seen:<uid>).
 Weekly project report: the Projects PDF button opens a filter window first (company, status, classification, critical
 only, customer; the last choice is remembered on this device, localStorage: npd2-repfilt). The report opens in its own
-window (like the Gantt's PDF exports: Geist / Geist Mono, "Save as PDF / Print"), laid out for A4 landscape, with the
+window ("Save as PDF / Print", like the Gantt's PDF exports), laid out for A4 landscape: headers and numbers in Archivo
+SemiExpanded SemiBold (fonts/, SIL OFL), text in Geist, codes in Geist Mono; with the
 TPAC logo, one section per company (Combi-Pack, Super Uniart, then any other factory, then "No factory set"), each starting
 on a new page. Each section: project count (and by classification), OTR, health of open projects, expected turnover and
 critical projects in one summary strip; the critical projects with their reason; then every project, critical first, then late / at

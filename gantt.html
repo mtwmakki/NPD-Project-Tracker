@@ -1168,8 +1168,8 @@ body[data-plan=cust] #gvMain .gv-body,body[data-plan=cust] #gvLegend,body[data-p
 .cv-reset{margin-left:auto;border:0;background:none;color:var(--ac);font:600 12.5px/16px var(--fb);cursor:pointer;padding:6px;margin-block:-6px}
 .cv-list{overflow:auto;flex:1;min-height:0;padding:4px 0 12px}
 .cv-g,.cv-t{display:flex;align-items:center;gap:8px;padding:0 14px 0 8px;min-height:34px;font:400 13px/18px var(--fb)}
-.cv-g{margin-top:6px}.cv-g b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cv-g i{flex:none;width:9px;height:9px;border-radius:3px}
-.cv-t{padding-left:22px}.cv-t span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cv-g{margin-top:6px}.cv-g b{font-weight:600;min-width:0;overflow-wrap:anywhere}.cv-g i{flex:none;width:9px;height:9px;border-radius:3px}
+.cv-t{padding-left:22px}.cv-t span{flex:1;min-width:0;overflow-wrap:anywhere;padding:6px 0}
 .cv-t small{flex:none;font:500 12px/16px var(--fm);color:var(--mu);font-variant-numeric:tabular-nums}
 .cv-t.off span,.cv-g.off b{color:var(--mu)}.cv-g.off i{opacity:.35}
 .cv-eye{flex:none;width:30px;height:30px;border:0;border-radius:8px;background:none;color:var(--mu);display:grid;place-items:center;cursor:pointer;opacity:.6}
@@ -1186,13 +1186,14 @@ body[data-plan=cust] #gvMain .gv-body,body[data-plan=cust] #gvLegend,body[data-p
 .cv-note li.more{color:var(--mu)}.cv-mv{font-variant-numeric:tabular-nums;color:var(--mu)}
 .cv-acts{display:flex;gap:8px;flex:none}
 .cv .tb-btn.cv-pri{background:var(--ac)!important;color:var(--on-ac,#fff)!important;border-color:transparent!important}
-.cv-chart{flex:1;min-height:0;overflow:auto;background:#EEF0F3;padding:16px}
+.cv-chart{flex:1;min-height:0;overflow:auto;background:#EEF0F3;padding:16px;display:grid;align-content:start}.cv-chart>*{grid-area:1/1}
+.cv-pin{position:sticky;left:-16px;justify-self:start;align-self:start;overflow:hidden;pointer-events:none}.cv-chart.slid .cv-pin{box-shadow:1px 0 0 #C6C6C8,8px 0 12px -8px rgba(0,0,0,.25)}.cv-chart .cv-pin>svg{border-radius:0}
 .cv-chart svg{display:block;width:100%;height:auto;min-width:760px;border-radius:8px}.cv-chart svg svg{min-width:0;width:10px;height:10px}
 .cv-empty{padding:48px 16px;text-align:center;color:#5C5C63}
 @media (max-width:900px){
   body[data-kind=timeline][data-plan=cust]:not([data-view=dash]) .cv{display:flex;flex-direction:column;overflow:auto;margin:0 12px 12px}
   .cv-main{order:-1;flex:none}.cv-side{flex:none;border-right:0;border-top:1px solid var(--line)}.cv-list{flex:none;overflow:visible}.cv-bar{flex-direction:column;gap:10px}.cv-acts{width:100%}.cv-acts .tb-btn{width:auto!important;padding:0 16px!important;min-height:44px}
-  .cv-eye{width:44px;height:44px}.cv-note li{grid-template-columns:minmax(0,1fr) auto}.cv-note li em{grid-column:2}
+  .cv-pin{display:none}.cv-eye{width:44px;height:44px}.cv-note li{grid-template-columns:minmax(0,1fr) auto}.cv-note li em{grid-column:2}
 }
 .gv-statusonly{display:none!important}
 body[data-kind=status] .gv-statusonly{display:inline-flex!important}
@@ -4930,7 +4931,12 @@ function custModel(){
 function renderCustView(){
   var ch=document.getElementById('cvChart'); if(!ch||typeof tasks==='undefined') return;
   var C=custModel(), n=C.tasks.filter(function(t){ return !t._ph; }).length;
-  if(C.tasks.length) gvDrawChart(ch,C); else { ch.innerHTML='<div class="cv-empty">Nothing to show the customer yet. Turn a gate on in the list.</div>'; gvCustLayout=null; }
+  if(C.tasks.length){ var sx=ch.scrollLeft, sy=ch.scrollTop; gvDrawChart(ch,C); var cs=ch.querySelector('svg'), G=gvCustLayout;
+    if(cs&&G){ cs.style.minWidth=(G.W>1300?Math.round(G.W*.9):760)+'px';   /* a long plan scrolls sideways instead of shrinking ... */
+      var pin=document.createElement('div'); pin.className='cv-pin'; pin.setAttribute('aria-hidden','true'); pin.style.width=(G.nameEnd/G.W*100)+'%';   /* ... and the task names stay in place (same drawing, cropped) */
+      var ps=cs.cloneNode(true); ps.style.minWidth='0'; ps.setAttribute('viewBox','0 0 '+G.nameEnd+' '+G.H); ps.removeAttribute('width'); ps.removeAttribute('height'); pin.appendChild(ps); ch.appendChild(pin);
+      ch.onscroll=function(){ ch.classList.toggle('slid',ch.scrollLeft>0); }; ch.scrollLeft=sx; ch.scrollTop=sy; } }
+  else { ch.innerHTML='<div class="cv-empty">Nothing to show the customer yet. Turn a gate on in the list.</div>'; gvCustLayout=null; }
   /* what the dates are, and what moved */
   var ok=custSentOk(), mv=ok?custMoves():[], on=ok?bbFmtDate(gvCust.sent.on):'', h='', cls='';
   if(!ok) h='<div><b>Not sent yet</b><span>These are the dates in your plan now. They are kept as the customer’s dates when you save the PDF or picture.</span></div>';
@@ -6372,11 +6378,13 @@ function gvDrawChart(gc,C){
   if(act&&colVis.variance) CK.push(['_var','Variance',60]);
   var shown=function(t){ return !!activePhases[t.phase]; };   /* a phase hidden in Project settings is left out of the export, as on screen */
   /* Task column fits the longest task name (milestone diamond included), between 232 and 380 px; only longer names get "…" */
-  var nameW=0; tasks.forEach(function(t){ if(shown(t)) nameW=Math.max(nameW,tw(t.name,10,600)+((t.milestone||durW(t)===0)?13:0)); });
-  var PL=16, PR=16, CID=28, CTK=Math.round(Math.max(232,Math.min(380,nameW+18))), LEFT=CID+CTK; CK.forEach(function(c){ LEFT+=c[2]; });
+  var nameW=0; tasks.forEach(function(t){ if(shown(t)) nameW=Math.max(nameW,t._ph?tw(PLABEL[t.phase]||t.phase,10.5,700)+4:tw(t.name,10,600)+((t.milestone||durW(t)===0)?13:0)); });
+  var PL=16, PR=16, CID=28, CTK=Math.round(Math.max(232,Math.min(C?300:380,nameW+18)))   /* customer: at most 300 px, longer names wrap */
+   , LEFT=CID+CTK; CK.forEach(function(c){ LEFT+=c[2]; });
   var maxW=1; tasks.forEach(function(t){ if(!shown(t)) return; maxW=Math.max(maxW,(starts[t.id]||1)+durW(t)); if(act&&(t.actStart||t.actDur)) maxW=Math.max(maxW,(t.actStart||starts[t.id]||1)+(t.actDur>0?t.actDur:durW(t))); });
-  var TW=Math.ceil(Math.max(maxW+(C?1:3),C?12:20)), TARGET_W=C?1180:Math.max(1400,LEFT+PL+PR+TW*16);   /* the customer chart is narrower, so its text prints larger on A4 */
-  var WW=Math.max(C?8:12,Math.min(C?44:28,Math.floor((TARGET_W-PL-PR-LEFT)/TW)));
+  var TW=Math.ceil(Math.max(maxW+(C?1:3),C?12:20)), TARGET_W=C?1180:Math.max(1400,LEFT+PL+PR+TW*16);   /* a short customer chart is narrower, so its text prints larger on A4 */
+  /* customer: every week keeps a readable width and its own number; a long plan makes the chart wider (and the PDF A3), never the weeks narrower */
+  var WW=Math.max(C?(TW>90?14:22):12,Math.min(C?44:28,Math.floor((TARGET_W-PL-PR-LEFT)/TW)));
   var CX=PL+LEFT, W=CX+TW*WW+PR;
   var LH=84, MH=44, YR=18, MO=26, HH=62, RH=C?26:24, PHR=C?30:26;
 
@@ -6416,10 +6424,9 @@ function gvDrawChart(gc,C){
       yS=i; yCur=d.getFullYear();
     }
   }
-  var wkStep=Math.ceil(12/WW);   /* narrow columns on a long customer plan: number every 2nd week */
-  if(colVis.calweek&&(C||WW>=12)) for(var w=0;w<TW;w+=wkStep){
+  if(colVis.calweek&&WW>=12) for(var w=0;w<TW;w++){
     if(w>0) cal+='<line x1="'+(CX+w*WW)+'" y1="'+(y0+YR+MO)+'" x2="'+(CX+w*WW)+'" y2="'+(y0+HH)+'" stroke="'+X.line+'"/>';
-    cal+=T(CX+w*WW+WW*wkStep/2,y0+HH-5,getISOWeek(new Date(sd.getTime()+w*MS_WEEK)),{fs:WW>=18?8.5:7.5,c:X.hint,a:'middle',mono:true});
+    cal+=T(CX+w*WW+WW/2,y0+HH-5,getISOWeek(new Date(sd.getTime()+w*MS_WEEK)),{fs:WW>=18?8.5:7.5,c:X.hint,a:'middle',mono:true});
   }
 
   /* ---- rows ---- */
@@ -6427,6 +6434,10 @@ function gvDrawChart(gc,C){
     return '<rect x="'+(cx+4)+'" y="'+(mid-8)+'" width="'+chw+'" height="16" rx="8" fill="'+sc.bg+'"/>'
       +'<svg x="'+(cx+9)+'" y="'+(mid-5)+'" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="'+sc.fg+'" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'+(GV_I['st'+stt]||'')+'</svg>'
       +T(cx+22,mid+3.2,fit(lab,8.5,600,chw-22),{fs:8.5,fw:600,c:sc.fg}); };
+  /* customer chart: a long name goes on 2 (at most 3) lines and its row grows, so names stay whole and the weeks keep their room */
+  var wrap=function(t,fs,fw,max){ var out=[], cur=''; String(t).trim().split(/\s+/).forEach(function(w){ var n=cur?cur+' '+w:w; if(cur&&tw(n,fs,fw)>max){ out.push(cur); cur=w; } else cur=n; }); out.push(cur);
+    if(out.length>3) out=out.slice(0,2).concat(out.slice(2).join(' ')); return out.map(function(l){ return fit(l,fs,fw,max); }); };
+  var RH1=RH, PHR1=PHR, rowH={};
   /* customer chart: a gate shows its status and dates in the same columns as the tasks */
   var custGateCells=function(g){ var cx=PL+CID+CTK, m=y+PHR/2; CK.forEach(function(c){
     if(c[0]==='status') tbl+=chip(g._st,cx,c[2],m); else if(c[0]==='gvPred') tbl+=T(cx+4,m+3.4,fit(C.dep(g)||'–',9.5,600,c[2]-6),{fs:9.5,fw:600}); else tbl+=T(cx+4,m+3.4,C.fmt(c[0]==='gvStart'?g._s:g._f),{fs:9.5,fw:600,mono:true}); cx+=c[2]; }); };
@@ -6435,13 +6446,14 @@ function gvDrawChart(gc,C){
     if(!shown(t)) return;
     if(t.phase!==lastPh){
       rowTops.push({y:y,phase:1});
-      lastPh=t.phase; var pc=phaseClr(t.phase), nm=(PLABEL[t.phase]||t.phase)+(C?'':' phase'), sum=C?C.sum[t.phase]:phaseSummaryFor(t.phase,starts), mid=y+PHR/2;
+      lastPh=t.phase; var pc=phaseClr(t.phase), nm=(PLABEL[t.phase]||t.phase)+(C?'':' phase'), nmL=C?wrap(nm,10.5,600,CID+CTK-30):null; if(C) rowH[t.id]=PHR=PHR1+(nmL.length-1)*13;
+      var sum=C?C.sum[t.phase]:phaseSummaryFor(t.phase,starts), mid=y+PHR/2;
       var cnt=C?'':tasks.filter(function(q){ return q.phase===t.phase; }).length;
       bg+='<rect x="0" y="'+y+'" width="'+W+'" height="'+PHR+'" fill="'+gvMix(pc,'#FFFFFF',0.09)+'"/><line x1="0" y1="'+(y+PHR-.5)+'" x2="'+W+'" y2="'+(y+PHR-.5)+'" stroke="'+X.line+'"/>';
       var rng=sum&&!C?gvPhaseRange(sum):'', rngW=rng?tw(rng,8.5,400,true):0, cntW=tw(String(cnt),9.5,500);
-      var nmTx=fit(nm,10.5,600,C?CID+CTK-30:LEFT-24-cntW-rngW-26);
+      var nmTx=C?nmL[0]:fit(nm,10.5,600,LEFT-24-cntW-rngW-26);
       if(C) custGateCells(t);
-      tbl+='<rect x="'+(PL+8)+'" y="'+(mid-4)+'" width="8" height="8" rx="2" fill="'+pc+'"/>'+T(PL+22,mid+3.8,nmTx,{fs:10.5,fw:600});
+      tbl+='<rect x="'+(PL+8)+'" y="'+(mid-4)+'" width="8" height="8" rx="2" fill="'+pc+'"/>'+(C?nmL.map(function(l,li){ return T(PL+22,mid+3.8+(li-(nmL.length-1)/2)*13,l,{fs:10.5,fw:600}); }).join(''):T(PL+22,mid+3.8,nmTx,{fs:10.5,fw:600}));
       var nx=PL+22+tw(nmTx,10.5,600)+8; tbl+=T(nx,mid+3.8,cnt,{fs:9.5,fw:500,c:X.hint}); nx+=cntW+10;
       if(rng) tbl+=T(nx,mid+3.5,rng,{fs:8.5,c:X.mu,mono:true});
       if(sum){ var mn=Infinity,mx=0; tasks.forEach(function(q){ if(q.phase!==t.phase||(C&&!q._ph)) return; var s2=starts[q.id]||1; mn=Math.min(mn,s2); mx=Math.max(mx,s2+durW(q)); });
@@ -6451,6 +6463,7 @@ function gvDrawChart(gc,C){
     }
     if(t._ph) return;   /* customer model: the gate's own row, drawn above */
     rowTops.push({y:y});
+    var tnL=C?wrap(t.name,10,400,CTK-14-((t.milestone||durW(t)===0)?13:0)):null; if(C) rowH[t.id]=RH=RH1+(tnL.length-1)*12;
     var st=starts[t.id]||1, dw=durW(t), stt=C?t._st:taskStatus(t,starts,today), crit=!!critMap[t.id], mid=y+RH/2;
     if(crit){ bg+='<rect x="0" y="'+y+'" width="'+W+'" height="'+RH+'" fill="'+gvMix(X.bad,'#FFFFFF',0.08)+'"/><rect x="0" y="'+y+'" width="3" height="'+RH+'" fill="'+X.bad+'" opacity=".75"/>'; used.crit=1; }
     else if(ri%2) bg+='<rect x="0" y="'+y+'" width="'+W+'" height="'+RH+'" fill="'+X.alt+'"/>';
@@ -6459,7 +6472,7 @@ function gvDrawChart(gc,C){
     var ms=(t.milestone||dw===0), cx=PL;
     tbl+=T(cx+CID/2,mid+3.3,C?ri:ti+1,{fs:8.5,c:X.hint,a:'middle',mono:true}); cx+=CID;
     var nmX=cx+6; if(ms){ tbl+='<path d="M'+(nmX+4)+' '+(mid-4)+' l4 4 l-4 4 l-4 -4 z" fill="none" stroke="'+segFill(t.seg)+'" stroke-width="1.6"/>'; nmX+=13; }
-    tbl+=T(nmX,mid+3.6,fit(t.name,10,crit?600:400,cx+CTK-8-nmX),{fs:10,fw:crit?600:null}); cx+=CTK;
+    tbl+=C?tnL.map(function(l,li){ return T(nmX,mid+3.6+(li-(tnL.length-1)/2)*12,l,{fs:10}); }).join(''):T(nmX,mid+3.6,fit(t.name,10,crit?600:400,cx+CTK-8-nmX),{fs:10,fw:crit?600:null}); cx+=CTK;
     CK.forEach(function(c){
       var k=c[0], cw=c[2];
       if(k==='status') tbl+=chip(stt,cx,cw,mid);
@@ -6498,6 +6511,7 @@ function gvDrawChart(gc,C){
   /* grid lines (Settings > Gantt display) */
   monthX.forEach(function(i){ if(colVis.grid_month) grid+='<line x1="'+(CX+i*WW)+'" y1="'+bodyTop+'" x2="'+(CX+i*WW)+'" y2="'+bodyEnd+'" stroke="'+X.line2+'" stroke-opacity=".7"/>'; });
   for(var g=1;g<TW;g++){ var gx=CX+g*WW, is4=g%4===0, is2=!is4&&g%2===0;
+    if(C){ grid+='<line x1="'+gx+'" y1="'+bodyTop+'" x2="'+gx+'" y2="'+bodyEnd+'" stroke="'+X.line+'"/>'; continue; }   /* customer: one light line per week */
     if(is4&&colVis.grid_4week) grid+='<line x1="'+gx+'" y1="'+bodyTop+'" x2="'+gx+'" y2="'+bodyEnd+'" stroke="'+X.line2+'" stroke-opacity=".55"/>';
     else if(is2&&colVis.grid_2week) grid+='<line x1="'+gx+'" y1="'+bodyTop+'" x2="'+gx+'" y2="'+bodyEnd+'" stroke="'+X.line+'"/>';
     else if(!is4&&!is2&&colVis.grid_week) grid+='<line x1="'+gx+'" y1="'+bodyTop+'" x2="'+gx+'" y2="'+bodyEnd+'" stroke="'+X.line+'" stroke-opacity=".6"/>'; }
@@ -6508,7 +6522,7 @@ function gvDrawChart(gc,C){
     var f=bpos[pid], to=bpos[at.id]; if(!f||!to) return;
     var x1=f.x+f.w, y1=f.midY, x2=to.x, y2=to.midY, cc=critMap[pid]&&critMap[at.id], ac=cc?X.bad:X.mu, d;
     if(x2-x1>=10) d='M'+x1+' '+y1+' H'+(x2-6)+' V'+y2+' H'+x2;                       /* room: one elbow just before the bar */
-    else { var gy=y2+(y2>y1?-1:1)*((at._ph?PHR:RH)/2), ex=x1+6, ix=Math.max(CX+2,x2-8);           /* no room: down to the row gap, back left, in */
+    else { var gy=y2+(y2>y1?-1:1)*((C?rowH[at.id]:RH)/2), ex=x1+6, ix=Math.max(CX+2,x2-8);           /* no room: down to the row gap, back left, in */
       d='M'+x1+' '+y1+' H'+ex+' V'+gy+' H'+ix+' V'+y2+' H'+x2; }
     arr+='<path d="'+d+'" fill="none" stroke="'+ac+'" stroke-width="'+(cc?1.4:1)+'" stroke-linejoin="round" opacity="'+(cc?.85:.5)+'"/><path d="M'+x2+' '+y2+' l-4.5 -3 l0 6 z" fill="'+ac+'" opacity="'+(cc?.9:.65)+'"/>'; }); });
   /* today: red dashed line with a pill on the week row */
@@ -6542,7 +6556,7 @@ function gvDrawChart(gc,C){
     +'<defs><style>'+SVG_FONTS+'</style></defs><rect width="'+W+'" height="'+H+'" fill="'+X.bg+'"/>'
     +hd+cal+bg+grid+tbl+fg+arr+tdy+ft+'</svg>';
   gc.innerHTML=s;
-  var lay={W:W,H:H,headEnd:y0+HH,bodyEnd:bodyEnd,rowTops:rowTops};   /* used by the PNG / PDF export */
+  var lay={W:W,H:H,headEnd:y0+HH,bodyEnd:bodyEnd,rowTops:rowTops,nameEnd:PL+CID+CTK};   /* used by the PNG / PDF export */
   if(C) gvCustLayout=lay; else gvExportLayout=lay;
 }
 var gvExportLayout=null, gvCustLayout=null;
@@ -6603,7 +6617,8 @@ function adjZoom(d){
 function exportPDF(cust){
   var src=gvExportSource(cust), svgEl=src.svg, L=src.L; if(!svgEl||!L){ alert('No chart to export.'); return; }
   var W=L.W, H=L.H;
-  var PW=1123-2*30, PH=794-2*30;                  /* A4 landscape at 96 dpi, less 8 mm margins */
+  var A3=!!cust&&W>1300;                           /* a long customer plan goes on A3, so the weeks and text stay readable */
+  var PW=(A3?1587:1123)-2*30, PH=(A3?1123:794)-2*30;   /* landscape at 96 dpi, less 8 mm margins */
   var k=PW/W;                                      /* fit to width */
   var pages=[];                                    /* [top, bottom] slices of the body */
   if(H*k<=PH) pages=[[0,H,true]];
@@ -6639,7 +6654,7 @@ function exportPDF(cust){
   var name=gvExportName('',cust);
   var html='<!DOCTYPE html><html><head><meta charset="UTF-8"><title>'+name.replace(/</g,'')+'</title><style>'
     +'*{margin:0;padding:0;box-sizing:border-box}html,body{background:#fff}'
-    +'@page{size:A4 landscape;margin:8mm}'
+    +'@page{size:'+(A3?'A3':'A4')+' landscape;margin:8mm}'
     +'.pg{width:'+PW+'px;height:'+PH+'px;position:relative;overflow:hidden;break-after:page;page-break-after:always}'
     +'.pg:last-child{break-after:auto;page-break-after:auto}.pg svg{display:block}'
     +'.pn{position:absolute;right:0;bottom:0;font:10px Geist,Segoe UI,Arial,sans-serif;color:#8a94a6}'

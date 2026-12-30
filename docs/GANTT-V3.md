@@ -210,6 +210,10 @@ The toolbar's **Internal | Customer** switch shows the same plan two ways, so da
   screen is what the PDF / PNG shows. No owners, late flags, critical path or notes. Milestones are shown by
   default; the eye in the list (or the tick box in the task drawer, `task.cust`) shows or hides a task, and a gate can
   be hidden too. Phases hidden in Project settings stay out.
+- Week columns in the customer chart are at least 22 px and every week is numbered (14 px on plans over 90 weeks). A long
+  plan makes the chart wider: it scrolls sideways on screen and its PDF is A3 landscape instead of A4.
+- Names are never cut in the customer chart: the Task column is 232 to 300 px and a longer name wraps (up to 3 lines, the
+  row grows). While the calendar scrolls, the names stay in place (`.cv-pin`, the same drawing cropped; not on phones).
 - Project settings > Customer timeline: **Exact dates** (default) or **Week numbers only** (bars snap to whole weeks).
 - Links (`custLinks`): arrows plus a Depends on column, on by default; the same settings section can hide them. A link is
   followed back through the tasks the customer doesn't see to the nearest ones they do; gates link to gates. A link

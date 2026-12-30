@@ -402,12 +402,26 @@ body.dark .mode-bar.actual-mode{background:#1E3A5F}
 .pred-dd-trigger.open .pred-dd-chevron{transform:rotate(180deg)}
 .pred-dd-backdrop{position:fixed;inset:0;z-index:2147483646;display:none;background:rgba(0,0,0,0.4)}
 .pred-dd-backdrop.open{display:block}
-.pred-dd-float{position:fixed;display:none;flex-direction:column;background:#ffffff;border:1px solid #cccccc;border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.35);z-index:2147483647;overflow-y:auto;max-height:220px;min-width:240px}
-.pred-dd-item{display:flex;align-items:center;gap:8px;padding:6px 11px;cursor:pointer;font-size:11px;color:var(--text-main)}
-.pred-dd-item:hover{background:var(--g100)}
-.pred-dd-item input{accent-color:var(--blue);width:13px;height:13px;flex-shrink:0;cursor:pointer}
-.pred-dd-week{font-size:9.5px;color:var(--text-hint);margin-left:auto;flex-shrink:0}
-.pred-dd-sep{height:1px;background:var(--border);margin:2px 0}
+/* "Depends on" picker: search + None / Previous pinned on top, the task list scrolls, hidden-link note pinned below */
+#pred-dd-float{position:fixed;display:none;flex-direction:column;overflow:hidden;background:var(--surf-solid);color:var(--tx);border:1px solid var(--line-2);border-radius:14px;box-shadow:0 18px 50px -12px rgba(0,0,0,.45);z-index:2147483647}
+.pred-dd-top{flex:none;padding:10px 10px 6px;border-bottom:1px solid var(--line)}
+#pred-dd-q{height:36px;padding:0 12px;font-size:13px;color:var(--tx)}
+#pred-dd-q::placeholder{color:var(--mu)}
+#pred-dd-q:focus{border-color:var(--ac)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 20%,transparent)}
+.pred-dd-quick{display:flex;gap:4px;margin-top:4px}
+.pred-dd-list{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;position:relative;padding-bottom:6px}
+.pred-dd-ph{position:sticky;top:0;z-index:1;padding:8px 14px 5px;font-size:12px;font-weight:600;color:var(--mu);background:var(--surf-solid);border-bottom:1px solid var(--line)}
+.pred-dd-item{display:flex;align-items:center;gap:10px;padding:5px 14px;cursor:pointer;font-size:13px;line-height:1.35;color:var(--tx)}
+.pred-dd-quick .pred-dd-item{padding:6px 10px 6px 4px;border-radius:8px}
+.pred-dd-item:hover,.pred-dd-item:focus-within{background:var(--hover)}
+.pred-dd-item input{accent-color:var(--ac);width:16px;height:16px;margin:0;flex-shrink:0;cursor:pointer}
+.pred-dd-num{flex:none;min-width:28px;color:var(--mu);font-variant-numeric:tabular-nums}
+.pred-dd-name{flex:1;min-width:0;overflow-wrap:anywhere}
+.pred-dd-week{font-size:12px;color:var(--mu);margin-left:auto;flex-shrink:0}
+.pred-dd-none,.pred-dd-foot{padding:10px 14px;font-size:12px;color:var(--mu)}
+.pred-dd-foot{flex:none;padding:8px 14px;border-top:1px solid var(--line)}
+#pred-dd-float [hidden]{display:none}
+@media(max-width:760px){#pred-dd-q{height:44px;font-size:16px}.pred-dd-item,.pred-dd-quick .pred-dd-item{min-height:44px;box-sizing:border-box}.pred-dd-item input{width:20px;height:20px}}
 .sb-mode-bar{display:flex;align-items:center;gap:6px;padding:8px 14px 6px;border-bottom:1px solid var(--border);background:var(--bg-sb);flex-shrink:0}
 .sb-mode-btn{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:14px;font-size:11px;font-weight:600;cursor:pointer;border:1.5px solid var(--border);background:var(--g50);color:var(--text-sub);transition:all .14s}
 .sb-mode-btn.active{background:var(--blue);border-color:var(--blue);color:#fff}
@@ -6171,7 +6185,9 @@ function cascadeActualDelays(changedId){
   renderPanel();renderGantt();ganttAutoSave();
 }
 function updPhase(id,v){var t=getById(id);if(!t) return;t.phase=v;migratePreds(t);t.preds=[];sortTasks();renderPanel();renderGantt();renderWorkingView();ganttAutoSave();}
-function togglePred(id,val,checked){var t=getById(id);if(!t) return;migratePreds(t);if(val==='none'){t.preds=[];updatePredLabel(id);renderGantt();renderWorkingView();ganttAutoSave();return;}var v=isNaN(+val)?val:+val;var idx2=t.preds.indexOf(v);if(checked){t.preds=t.preds.filter(function(p){return p!=='none';});if(idx2<0) t.preds.push(v);}else{if(idx2>=0) t.preds.splice(idx2,1);}updatePredLabel(id);renderGantt();renderWorkingView();ganttAutoSave();}
+/* A link to a task in a phase hidden in Project settings: the picker does not list it, and never drops it (the phase may be shown again). */
+function predHidden(p){var x=p==='prev'?null:getById(+p);return !!x&&activePhases[x.phase]===false;}
+function togglePred(id,val,checked){var t=getById(id);if(!t) return;migratePreds(t);if(val==='none') t.preds=t.preds.filter(predHidden);else{var v=isNaN(+val)?val:+val;t.preds=t.preds.filter(function(p){return p!=='none'&&String(p)!==String(v);});if(checked) t.preds.push(v);}pddSync();updatePredLabel(id);renderGantt();renderWorkingView();ganttAutoSave();}
 function updatePredLabel(id){var t=getById(id);if(!t) return;migratePreds(t);var el=document.getElementById('pred-dd-trigger-'+id);if(!el) return;var lbl=el.querySelector('.pred-dd-label');if(!lbl) return;var preds=t.preds||[];if(!preds.length){lbl.textContent='None';lbl.className='pred-dd-label placeholder';return;}var pts=[];preds.forEach(function(p){if(p==='prev'){pts.push('Prev');}else{var px=getById(+p);if(px) pts.push('#'+(getIdx(px.id)+1)+' '+px.name.slice(0,12)+(px.name.length>12?'…':''));}});lbl.textContent=pts.join(', ');lbl.className='pred-dd-label';}
 function addTaskToPhase(phase,asMilestone){tasks.push({id:tid++,name:asMilestone?'New Milestone':'New Task',phase:phase,seg:'Mold',dur:asMilestone?0:(defaultDurUnit==='days'?5:1),durUnit:defaultDurUnit,preds:['prev'],lag:0,actStart:0,actDur:0,milestone:!!asMilestone});sortTasks();renderPanel();renderGantt();renderWorkingView();ganttAutoSave();}
 function updSegField(el){
@@ -6751,7 +6767,7 @@ function importXLSX(input){
 }
 function getISOWeek(d){var dt=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));var day=dt.getUTCDay()||7;dt.setUTCDate(dt.getUTCDate()+4-day);var y1=new Date(Date.UTC(dt.getUTCFullYear(),0,1));return Math.ceil((((dt-y1)/86400000)+1)/7);}
 function buildCalWeeks(sd,TW){var r=[];for(var i=0;i<TW;i++){var d=new Date(sd.getTime()+i*7*24*3600*1000);r.push({wk:getISOWeek(d),col:i});}return r;}
-var _pddTid=null;
+var _pddTid=null,_pddBtn=null;
 /* anchorEl lets the same dropdown be opened from the task grid as well as the
    side panel — both render a trigger with the same id, so the caller passes
    its own element rather than relying on getElementById picking the right one. */
@@ -6761,37 +6777,73 @@ function openPredDD(e,tid,anchorEl){
   if(!menu||!trigger) return;
   if(_pddTid===tid){closePredDD();return;}
   if(_pddTid!==null){var ot=document.getElementById("pred-dd-trigger-"+_pddTid);if(ot) ot.classList.remove("open");document.querySelectorAll(".gv-dep-trigger.open").forEach(function(x){x.classList.remove("open");});}
-  _pddTid=tid;
+  _pddTid=tid;_pddBtn=trigger;
   var t=getById(tid);if(!t) return;migratePreds(t);
-  var cp=t.preds||[],starts2=computeStarts(),tidx=getIdx(tid),h='';
-  h+='<div class="pred-dd-item"><input type="checkbox" value="none"'+(!cp.length?' checked':'')+' onchange="togglePred('+tid+',\'none\',this.checked)"><span>None</span></div>';
-  h+='<div class="pred-dd-sep"></div>';
-  var prevT=null;for(var j=tidx-1;j>=0;j--){if(tasks[j].phase===t.phase){prevT=tasks[j];break;}}
-  if(prevT){var hp=cp.indexOf('prev')>=0;h+='<div class="pred-dd-item"><input type="checkbox" value="prev"'+(hp?' checked':'')+' onchange="togglePred('+tid+',\'prev\',this.checked)"><span>Previous in phase</span><span class="pred-dd-week">auto</span></div><div class="pred-dd-sep"></div>';}
-  var lastPhase2=null;
+  var starts2=computeStarts(),tidx=getIdx(tid),hasPrev=false,near=null,lastPhase2=null,h='';
+  function row(val,body){return '<label class="pred-dd-item"'+(typeof val==='number'?' data-n="'+(getIdx(val)+1)+'"':'')+'><input type="checkbox" value="'+val+'" onchange="togglePred('+tid+',this.value,this.checked)">'+body+'</label>';}
+  for(var j=0;j<tidx;j++) if(tasks[j].phase===t.phase) hasPrev=true;
+  h+='<div class="pred-dd-top"><input type="text" id="pred-dd-q" placeholder="Search by number or name" aria-label="Search tasks by number or name" autocomplete="off" oninput="pddFilter(this.value)">'
+    +'<div class="pred-dd-quick">'+row('none','<span>None</span>')+(hasPrev?row('prev','<span>Previous in phase</span>'):'')+'</div></div><div class="pred-dd-list">';
   for(var k=0;k<tasks.length;k++){
     var tx=tasks[k];
-    if(tx.id===tid) continue;
-    // Phase header separator
-    if(tx.phase!==lastPhase2){
-      h+='<div style="padding:4px 11px 2px;font-size:9px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.6px;background:var(--g100)">'+PLABEL[tx.phase]+'</div>';
-      lastPhase2=tx.phase;
-    }
-    var txs=starts2[tx.id]||1,chk=cp.indexOf(tx.id)>=0||cp.indexOf(String(tx.id))>=0;
-    var isSelf=(tx.id===tid);
-    h+='<div class="pred-dd-item"><input type="checkbox" value="'+tx.id+'"'+(chk?' checked':'')+' onchange="togglePred('+tid+','+tx.id+',this.checked)"><span>#'+(k+1)+' '+tx.name.slice(0,26)+(tx.name.length>26?'…':'')+'</span><span class="pred-dd-week">W'+r1(txs+durW(tx))+'</span></div>';
+    if(tx.id===tid||activePhases[tx.phase]===false) continue;   /* hidden phase: out of scope, not listed; #numbers stay the place in the whole plan */
+    if(tx.phase!==lastPhase2){ h+='<div class="pred-dd-ph">'+gvEsc(PLABEL[tx.phase]||tx.phase)+'</div>'; lastPhase2=tx.phase; }
+    if(k<tidx) near=tx.id;
+    h+=row(tx.id,'<span class="pred-dd-num">#'+(k+1)+'</span><span class="pred-dd-name">'+gvEsc(tx.name)+'</span><span class="pred-dd-week">W'+r1((starts2[tx.id]||1)+durW(tx))+'</span>');
   }
+  h+='<div class="pred-dd-none" hidden>No task matches.</div></div>';
+  var hid=t.preds.filter(predHidden).length;
+  if(hid) h+='<div class="pred-dd-foot">'+(hid===1?'1 link to a hidden phase is kept.':hid+' links to hidden phases are kept.')+'</div>';
   menu.innerHTML=h;
+  pddSync();
   // Always move to body last child so it renders above everything
   document.body.appendChild(menu);
   menu.style.display='flex';
-  var rect=trigger.getBoundingClientRect(),w=Math.max(rect.width,240),top=rect.bottom+4,left=rect.left;
-  if(top+230>window.innerHeight) top=rect.top-234;
-  if(left+w>window.innerWidth-8) left=window.innerWidth-w-8;
-  menu.style.top=top+'px';menu.style.left=left+'px';menu.style.width=w+'px';
+  pddPlace(trigger);
+  /* start at the first ticked task, else just before this one: links are usually nearby */
+  var list=menu.querySelector('.pred-dd-list'),at=list.querySelector('input:checked')||(near!==null&&list.querySelector('input[value="'+near+'"]'));
+  list.scrollTop=at?at.parentNode.offsetTop-list.clientHeight/2:0;
+  if(window.matchMedia('(hover:hover) and (pointer:fine)').matches) document.getElementById('pred-dd-q').focus({preventScroll:true});
   document.getElementById('pred-dd-backdrop').classList.add('open');
   trigger.classList.add('open');
 }
+/* Inside the window with a gutter; below the trigger, or above it when there is more room there. */
+function pddPlace(trigger){
+  var menu=document.getElementById('pred-dd-float'),r=trigger.getBoundingClientRect(),vw=window.innerWidth,vh=window.innerHeight,g=vw<=760?12:8;
+  var w=Math.min(440,vw-2*g); menu.style.width=w+'px'; menu.style.height='auto';
+  var below=vh-r.bottom-4-g,above=r.top-4-g,ht=Math.min(menu.offsetHeight,520,Math.round(vh*.6)),up=below<ht&&above>below;
+  ht=Math.min(ht,Math.max(up?above:below,200));   /* fixed height, so the box does not jump while searching */
+  menu.style.height=ht+'px';
+  menu.style.top=Math.max(g,Math.min(up?r.top-4-ht:r.bottom+4,vh-g-ht))+'px';
+  menu.style.left=Math.max(g,Math.min(r.left,vw-g-w))+'px';
+}
+/* The ticks always show what is saved ("None" = no link you can see). */
+function pddSync(){
+  var t=getById(_pddTid); if(!t) return;
+  var on=(t.preds||[]).filter(function(p){return !predHidden(p);}).map(String);
+  [].forEach.call(document.querySelectorAll('#pred-dd-float .pred-dd-item input'),function(c){ c.checked=c.value==='none'?!on.length:on.indexOf(c.value)>=0; });
+}
+function pddFilter(q){
+  q=q.trim().toLowerCase();
+  var list=document.querySelector('#pred-dd-float .pred-dd-list'),num=q.replace(/^#/,''),words=q.split(/\s+/),head=null,any=false;
+  [].forEach.call(list.children,function(el){
+    if(el.className==='pred-dd-ph'){ head=el; el.hidden=true; return; }
+    if(el.className==='pred-dd-none') return;
+    var nm=el.querySelector('.pred-dd-name').textContent.toLowerCase();
+    var hit=!q||(num&&el.getAttribute('data-n').indexOf(num)===0)||words.every(function(w){return nm.indexOf(w)>=0;});
+    el.hidden=!hit; if(hit){ any=true; if(head) head.hidden=false; }
+  });
+  list.querySelector('.pred-dd-none').hidden=any;
+  list.scrollTop=0;
+}
+/* The table is redrawn after every tick, so look the trigger up again. */
+function pddTrigger(){ return _pddBtn&&_pddBtn.isConnected?_pddBtn:document.querySelector('.gv-dep-trigger[onclick^="openPredDD(event,'+_pddTid+',"]')||document.getElementById('pred-dd-trigger-'+_pddTid); }
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Escape'||_pddTid===null) return;
+  e.stopPropagation(); e.preventDefault();   /* close only the picker, not the panel behind it */
+  var b=pddTrigger(); closePredDD(); if(b) b.focus({preventScroll:true});
+},true);
+window.addEventListener('resize',function(){ if(_pddTid===null) return; var b=pddTrigger(); if(b) pddPlace(b); });
 function closePredDD(){
   document.getElementById('pred-dd-float').style.display='none';
   document.getElementById('pred-dd-backdrop').classList.remove('open');

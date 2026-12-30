@@ -207,10 +207,13 @@ The toolbar's **Internal | Follow-up | Customer** switch shows the same plan thr
 - **Follow-up** (weekly check): Late, This week, Next 2 weeks and Done this week, each by finish date, with the gate on
   every row. They are normal rows, so edits go into the plan.
 - **Customer**: one bar per gate plus chosen tasks, drawn by the export chart (`gvDrawChart` with `custModel()`), so the
-  screen is what the PDF / PNG shows. No owners, late flags, critical path, links or notes. Milestones are shown by
+  screen is what the PDF / PNG shows. No owners, late flags, critical path or notes. Milestones are shown by
   default; the eye in the list (or the tick box in the task drawer, `task.cust`) shows or hides a task, and a gate can
   be hidden too. Phases hidden in Project settings stay out.
 - Project settings > Customer timeline: **Exact dates** (default) or **Week numbers only** (bars snap to whole weeks).
+- Links (`custLinks`): arrows plus a Depends on column, on by default; the same settings section can hide them. A link is
+  followed back through the tasks the customer doesn't see to the nearest ones they do; gates link to gates. A link
+  another one already implies is left out.
 - **Sent dates**: saving the customer PDF or PNG keeps every date as sent (`custView.sent`). From then on the customer
   view shows those dates; if the plan moves, it lists what moved and the Customer button shows the count. "Update to
   current dates" switches to today's plan, which becomes the new sent dates at the next PDF / PNG. Undo never removes

@@ -1616,6 +1616,11 @@ window.addEventListener('storage', function(e){
               <button type="button" class="col-tog cust-dates active" data-v="exact" onclick="custSetDates('exact')">Exact dates</button>
               <button type="button" class="col-tog cust-dates" data-v="weeks" onclick="custSetDates('weeks')">Week numbers only</button>
             </div></div>
+          <div class="v3-f"><label>Links between tasks</label>
+            <div class="v3-pills" role="group" aria-label="Links on the customer timeline">
+              <button type="button" class="col-tog cust-links active" data-v="on" onclick="custSetLinks(true)">Arrows and Depends on</button>
+              <button type="button" class="col-tog cust-links" data-v="off" onclick="custSetLinks(false)">Hidden</button>
+            </div></div>
           <p class="v3-hint">Applies to the Customer view and its PDF. Your internal timeline always shows exact dates.</p>
         </section>
         <section class="v3-sec" id="psSegments"><h3>Segments</h3>
@@ -4520,7 +4525,7 @@ function undoState(){
     f:{iDate:undoField('iDate'),iDelivery:undoField('iDelivery'),iCust:undoField('iCust'),
        iProj:undoField('iProj'),iRef:undoField('iRef'),iPrep:undoField('iPrep')},
     curStatus:curStatus,
-    cust:{dates:gvCust.dates,hideG:gvCust.hideG,plan:gvCust.plan},   /* not the sent dates: undo never forgets what the customer was sent */
+    cust:{dates:gvCust.dates,links:gvCust.links,hideG:gvCust.hideG,plan:gvCust.plan},   /* not the sent dates: undo never forgets what the customer was sent */
     book:book?{customer:book.customer,nextMeeting:book.nextMeeting,lastMeeting:book.lastMeeting}:null
   });
 }
@@ -4558,7 +4563,7 @@ function undoApply(snap){
     notes=s.notes; scheduleMode=s.scheduleMode; activeLogo=s.activeLogo;
     Object.keys(s.f||{}).forEach(function(k){ var el=document.getElementById(k); if(el) el.value=s.f[k]; });
     if(s.curStatus) curStatus=s.curStatus;
-    if(s.cust){ gvCust.dates=s.cust.dates; gvCust.hideG=s.cust.hideG||{}; gvCust.plan=s.cust.plan; }
+    if(s.cust){ gvCust.dates=s.cust.dates; gvCust.links=s.cust.links!==false; gvCust.hideG=s.cust.hideG||{}; gvCust.plan=s.cust.plan; }
     if(s.book&&book){
       var nowIso=new Date().toISOString();
       book.nextMeeting=s.book.nextMeeting||''; book.nextMeetingAt=nowIso;
@@ -4778,6 +4783,7 @@ function gvRows(){
    customer, drawn with the export chart, with no owners, delays, critical path or notes.
    gvCust is saved with the project:
      dates   'exact' | 'weeks'      what the customer sees (Project settings > Customer timeline)
+     links   true | false           arrows and the Depends on column
      hideG   {phase:1}              gates left out of the customer timeline
      plan    n                      goes up when a template replaces the tasks, so old sent dates don't match new tasks
      sent    {on, plan, t:{taskId:[start,finish]}, g:{phase:[start,finish]}}   dates at the last customer PDF / picture
@@ -4785,7 +4791,7 @@ function gvRows(){
    A task's own choice is t.cust (true / false); without one, milestones are shown and other tasks are not. */
 var gvView='plan', gvCust=custNorm(null);
 function custNorm(c){ c=c&&typeof c==='object'?c:{}; var o=function(x){ return x&&typeof x==='object'?x:{}; };
-  return {dates:c.dates==='weeks'?'weeks':'exact', hideG:o(c.hideG), plan:+c.plan||1, live:!!c.live,
+  return {dates:c.dates==='weeks'?'weeks':'exact', links:c.links!==false, hideG:o(c.hideG), plan:+c.plan||1, live:!!c.live,
     sent:c.sent&&c.sent.on?{on:c.sent.on,plan:+c.sent.plan||1,t:o(c.sent.t),g:o(c.sent.g)}:null}; }
 function setPlanView(v){
   gvView=v==='follow'||v==='cust'?v:'plan';
@@ -4869,12 +4875,32 @@ function custMoves(starts){
     tasks.forEach(function(t){ if(t.phase===ph&&custShows(t)) add(custName(t),S.t[t.id],L.t[t.id]); }); });
   return out;
 }
+/* Links for the customer chart. The customer sees few tasks, so a link is followed back through the tasks they don't see
+   to the nearest ones they do. Gates link to gates. A link that another one already implies is left out.
+   Sets _from (row ids) on every row of C.tasks. */
+function custLinks(C){
+  var rows={}, byId={}, memo={}; C.tasks.forEach(function(r){ rows[r.id]=r; r._from=[]; }); tasks.forEach(function(t,i){ byId[t.id]=[t,i]; });
+  var up=function(id){ return byId[id]?resolvePredsForTask(byId[id][0],byId[id][1]):[]; };
+  var walk=function(start,stop){ var out=[], seen={}, q=up(start).slice(); while(q.length){ var id=q.shift(); if(seen[id]||!byId[id]) continue; seen[id]=1;
+    var hit=stop(byId[id][0]); if(hit){ if(out.indexOf(hit)<0) out.push(hit); } else q=q.concat(up(id)); } return out; };
+  C.tasks.forEach(function(r){
+    if(!r._ph){ r._from=walk(r.id,function(t){ return t.id!==r.id&&rows[t.id]?t.id:0; }).filter(function(x){ return x!==r.id; }); return; }
+    tasks.forEach(function(t){ if(t.phase!==r.phase) return;
+      walk(t.id,function(x){ return x.phase!==r.phase&&C.phases[x.phase]?'g:'+x.phase:0; }).forEach(function(g){ if(r._from.indexOf(g)<0) r._from.push(g); }); });
+    /* unless phases may overlap, a gate also waits for the gate before it */
+    if(!allowPhaseOverlap){ var prev=null; C.tasks.some(function(x){ if(x===r) return true; if(x._ph) prev=x.id; return false; }); if(prev&&r._from.indexOf(prev)<0) r._from.push(prev); }
+  });
+  var all=function(id){ if(memo[id]) return memo[id]; var m=memo[id]={}; (rows[id]?rows[id]._from:[]).forEach(function(p){ m[p]=1; var a=all(p); for(var k in a) m[k]=1; }); return m; };
+  var keep={}; C.tasks.forEach(function(r){ keep[r.id]=r._from.filter(function(p){ return !r._from.some(function(q){ return q!==p&&all(q)[p]&&!all(p)[q]; }); }); });
+  C.tasks.forEach(function(r){ r._from=keep[r.id]; });
+  C.dep=function(r){ return r._from.map(function(id){ var x=rows[id]; return x._ph?gvGateShort(x.phase):x._no; }).sort(function(a,b){ return a-b||0; }).join(', '); };
+}
 /* rows, dates and settings for gvDrawChart */
 function custModel(){
   var starts=computeStarts(), today=stToday(), L=custLive(starts), sent=custSentOk()&&!gvCust.live?gvCust.sent:null, weeks=gvCust.dates==='weeks';
   var dt=function(k,id){ return (sent&&sent[k][id])||L[k][id]; };   /* a task added since the last send has no sent date yet */
   var C={tasks:[],starts:{},sum:{},phases:{},weeks:weeks,fmt:custFmt,asOf:sent?sent.on:bookTodayISO(),
-    colVis:{calweek:true,today_col:true,grid_month:true,grid_4week:false,grid_2week:false,grid_week:false,arrows:false,crit:false}};
+    colVis:{calweek:true,today_col:true,grid_month:true,grid_4week:false,grid_2week:false,grid_week:false,arrows:gvCust.links,crit:false}};
   var st5=function(l){ var d=l.filter(function(t){ return taskStatus(t,starts,today)===5; }).length;
     return d===l.length?5:(d||l.some(function(t){ var x=taskStatus(t,starts,today); return x===2||x===3; })?2:1); };   /* never "late" */
   custPhases().forEach(function(ph){
@@ -4886,6 +4912,8 @@ function custModel(){
       C.tasks.push({id:t.id,phase:ph,name:custName(t),seg:t.seg,milestone:!!t.milestone||durW(t)===0,_s:d[0],_f:d[1],_st:st5([t])}); });
   });
   if(!C.tasks.length) return C;
+  var no=0; C.tasks.forEach(function(t){ if(!t._ph) t._no=++no; });
+  if(gvCust.links) custLinks(C);
   /* the calendar starts on the Monday of the first date */
   var min=C.tasks.reduce(function(m,t){ return t._s<m?t._s:m; },C.tasks[0]._s), m0=parseDateLocal(min);
   C.sd=new Date(m0.getFullYear(),m0.getMonth(),m0.getDate()-(m0.getDay()+6)%7);
@@ -4934,9 +4962,11 @@ function custToggle(id){
 function custToggleGate(ph){ if(gvCust.hideG[ph]) delete gvCust.hideG[ph]; else gvCust.hideG[ph]=1; custChanged(); }
 function custReset(){ gvCust.hideG={}; tasks.forEach(function(t){ delete t.cust; }); custChanged(); }
 function custSetDates(m){ gvCust.dates=m==='weeks'?'weeks':'exact'; syncCustSettings(); custChanged(); }
+function custSetLinks(on){ gvCust.links=!!on; syncCustSettings(); custChanged(); }
 function custUseLive(on){ gvCust.live=!!on; custChanged(); }
 function custChanged(){ syncPlanPills(); if(gvView==='cust') renderCustView(); ganttAutoSave(); }
-function syncCustSettings(){ document.querySelectorAll('.cust-dates').forEach(function(b){ var on=b.getAttribute('data-v')===gvCust.dates; b.classList.toggle('active',on); b.setAttribute('aria-pressed',on); }); }
+function syncCustSettings(){ [['.cust-dates',gvCust.dates],['.cust-links',gvCust.links?'on':'off']].forEach(function(x){
+  document.querySelectorAll(x[0]).forEach(function(b){ var on=b.getAttribute('data-v')===x[1]; b.classList.toggle('active',on); b.setAttribute('aria-pressed',on); }); }); }
 /* the PDF or picture was made: these are now the customer's dates. Tasks added since the last send get theirs too. */
 function custMarkSent(msg){
   var S=gvCust.sent, L=custLive();
@@ -6336,7 +6366,7 @@ function gvDrawChart(gc,C){
 
   /* ---- columns (same as the table on screen) ---- */
   var CK=[['status','Status',100],['resp','Owner',112],['gvStart','Start',74],['gvFinish','Finish',74],['gvDur','Length',66],['gvPred','Depends on',70]].filter(function(c){ return !!colVis[c[0]]; });
-  if(C) CK=[['status','Status',92],['gvStart',C.weeks?'Start week':'Start',78],['gvFinish',C.weeks?'Finish week':'Finish',78]];
+  if(C) CK=[['status','Status',92],['gvStart',C.weeks?'Start week':'Start',78],['gvFinish',C.weeks?'Finish week':'Finish',78]].concat(C.colVis.arrows?[['gvPred','Depends on',72]]:[]);
   if(act&&colVis.variance) CK.push(['_var','Variance',60]);
   var shown=function(t){ return !!activePhases[t.phase]; };   /* a phase hidden in Project settings is left out of the export, as on screen */
   /* Task column fits the longest task name (milestone diamond included), between 232 and 380 px; only longer names get "…" */
@@ -6397,7 +6427,7 @@ function gvDrawChart(gc,C){
       +T(cx+22,mid+3.2,fit(lab,8.5,600,chw-22),{fs:8.5,fw:600,c:sc.fg}); };
   /* customer chart: a gate shows its status and dates in the same columns as the tasks */
   var custGateCells=function(g){ var cx=PL+CID+CTK, m=y+PHR/2; CK.forEach(function(c){
-    if(c[0]==='status') tbl+=chip(g._st,cx,c[2],m); else tbl+=T(cx+4,m+3.4,C.fmt(c[0]==='gvStart'?g._s:g._f),{fs:9.5,fw:600,mono:true}); cx+=c[2]; }); };
+    if(c[0]==='status') tbl+=chip(g._st,cx,c[2],m); else if(c[0]==='gvPred') tbl+=T(cx+4,m+3.4,fit(C.dep(g)||'–',9.5,600,c[2]-6),{fs:9.5,fw:600}); else tbl+=T(cx+4,m+3.4,C.fmt(c[0]==='gvStart'?g._s:g._f),{fs:9.5,fw:600,mono:true}); cx+=c[2]; }); };
   var y=y0+HH, bg='', grid='', tbl='', fg='', bpos={}, lastPh=null, ri=0, used={}, nRows=0, rowTops=[];
   tasks.forEach(function(t,ti){
     if(!shown(t)) return;
@@ -6413,7 +6443,7 @@ function gvDrawChart(gc,C){
       var nx=PL+22+tw(nmTx,10.5,600)+8; tbl+=T(nx,mid+3.8,cnt,{fs:9.5,fw:500,c:X.hint}); nx+=cntW+10;
       if(rng) tbl+=T(nx,mid+3.5,rng,{fs:8.5,c:X.mu,mono:true});
       if(sum){ var mn=Infinity,mx=0; tasks.forEach(function(q){ if(q.phase!==t.phase||(C&&!q._ph)) return; var s2=starts[q.id]||1; mn=Math.min(mn,s2); mx=Math.max(mx,s2+durW(q)); });
-        if(mx>mn){ var pbx=CX+(mn-1)*WW, pbw=(mx-mn)*WW; fg+='<rect x="'+pbx+'" y="'+(mid-(C?6:4))+'" width="'+pbw+'" height="'+(C?12:8)+'" rx="'+(C?5:4)+'" fill="'+pc+'"'+(C?'':' opacity=".5"')+'/>';
+        if(mx>mn){ var pbx=CX+(mn-1)*WW, pbw=(mx-mn)*WW; if(C) bpos[t.id]={x:pbx,w:pbw,midY:mid}; fg+='<rect x="'+pbx+'" y="'+(mid-(C?6:4))+'" width="'+pbw+'" height="'+(C?12:8)+'" rx="'+(C?5:4)+'" fill="'+pc+'"'+(C?'':' opacity=".5"')+'/>';
           if(gvPhaseSummaryIn==='chart'||gvPhaseSummaryIn==='both'){ var lw=tw(rng,8.5,400), lxx=pbx+pbw+6, la='start'; if(lxx+lw>W-PR){ lxx=pbx-6; la='end'; } if(la==='start'||lxx-lw>CX) fg+=T(lxx,mid+3.5,rng,{fs:8.5,c:X.mu,a:la}); } } }
       y+=PHR; nRows++;
     }
@@ -6438,6 +6468,7 @@ function gvDrawChart(gc,C){
       else if(k==='gvStart') tbl+=T(cx+4,mid+3.4,C?C.fmt(t._s):gvDay(taskStartDate(t,starts)),{fs:9.5,mono:true});
       else if(k==='gvFinish') tbl+=T(cx+4,mid+3.4,C?C.fmt(t._f):gvDay(taskFinishDate(t,starts)),{fs:9.5,mono:true});
       else if(k==='gvDur') tbl+=T(cx+4,mid+3.4,gvLenText(t),{fs:9.5,c:t.milestone?X.mu:X.tx});
+      else if(k==='gvPred'&&C){ var dp=C.dep(t); tbl+=T(cx+4,mid+3.4,fit(dp||'–',9.5,400,cw-6,!!dp),{fs:9.5,c:dp?X.tx:X.hint,mono:!!dp}); }
       else if(k==='gvPred'){ var pt=gvPredText(t,ti); tbl+=T(cx+4,mid+3.4,fit(pt.txt,9.5,400,cw-8,!pt.none),{fs:9.5,c:pt.none?X.hint:X.tx,mono:!pt.none}); }
       else if(k==='_var'){ var aS=t.actStart||0, aD=t.actDur||0, vt='—', vc=X.hint;
         if(aS>0||aD>0){ var slip=r1(((aS>0?aS:st)+(aD>0?aD:dw))-(st+dw)); vt=slip>0?'+'+slip+' wks':(slip<0?slip+' wks':'On plan'); vc=slip>0?X.bad:(slip<0?X.ok:X.mu); }
@@ -6471,11 +6502,11 @@ function gvDrawChart(gc,C){
   grid+='<line x1="'+CX+'" y1="'+bodyTop+'" x2="'+CX+'" y2="'+bodyEnd+'" stroke="'+X.line2+'"/>';
   /* dependency arrows */
   var arr='';
-  if(colVis.arrows) tasks.forEach(function(at,ai){ resolvePredsForTask(at,ai).forEach(function(pid){
+  if(colVis.arrows) tasks.forEach(function(at,ai){ (C?at._from:resolvePredsForTask(at,ai)).forEach(function(pid){
     var f=bpos[pid], to=bpos[at.id]; if(!f||!to) return;
     var x1=f.x+f.w, y1=f.midY, x2=to.x, y2=to.midY, cc=critMap[pid]&&critMap[at.id], ac=cc?X.bad:X.mu, d;
     if(x2-x1>=10) d='M'+x1+' '+y1+' H'+(x2-6)+' V'+y2+' H'+x2;                       /* room: one elbow just before the bar */
-    else { var gy=y2+(y2>y1?-1:1)*(RH/2), ex=x1+6, ix=Math.max(CX+2,x2-8);           /* no room: down to the row gap, back left, in */
+    else { var gy=y2+(y2>y1?-1:1)*((at._ph?PHR:RH)/2), ex=x1+6, ix=Math.max(CX+2,x2-8);           /* no room: down to the row gap, back left, in */
       d='M'+x1+' '+y1+' H'+ex+' V'+gy+' H'+ix+' V'+y2+' H'+x2; }
     arr+='<path d="'+d+'" fill="none" stroke="'+ac+'" stroke-width="'+(cc?1.4:1)+'" stroke-linejoin="round" opacity="'+(cc?.85:.5)+'"/><path d="M'+x2+' '+y2+' l-4.5 -3 l0 6 z" fill="'+ac+'" opacity="'+(cc?.9:.65)+'"/>'; }); });
   /* today: red dashed line with a pill on the week row */

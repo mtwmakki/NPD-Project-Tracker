@@ -201,10 +201,10 @@ Present mode shows the TPAC logo.
   this one row for project cards and the weekly PDF. A timeline saved before OTR existed is marked `stale: true`
   until it is opened once. No Apps Script change is needed (it is an ordinary ganttRead / ganttWrite key).
 
-## One plan, three views (Dec 2026)
-The toolbar's **Internal | Follow-up | Customer** switch shows the same plan three ways, so dates are only kept once.
+## One plan, two views (Dec 2026)
+The toolbar's **Internal | Customer** switch shows the same plan two ways, so dates are only kept once.
 - **Internal**: the full plan. The Gantt always opens here.
-- **Follow-up** (weekly check): Late, This week, Next 2 weeks and Done this week, each by finish date, with the gate on
+- **Due soon** (a button in Internal, for the weekly check): only Late, This week, Next 2 weeks and Done this week, each by finish date, with the gate on
   every row. They are normal rows, so edits go into the plan.
 - **Customer**: one bar per gate plus chosen tasks, drawn by the export chart (`gvDrawChart` with `custModel()`), so the
   screen is what the PDF / PNG shows. No owners, late flags, critical path or notes. Milestones are shown by

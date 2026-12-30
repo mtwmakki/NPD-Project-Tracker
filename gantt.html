@@ -850,7 +850,7 @@ header.hdr{display:none!important}
 .gv-segmenu>button.cur{font-weight:600;background:var(--g100)}
 .gv-segmenu .gv-sw{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
 [data-mode=present] .gv-more,[data-mode=present] #psScrim{display:none!important}
-body[data-view=dash] .tb-plan,body[data-view=dash] .tb-mode,body[data-view=dash] .zctrl,body[data-view=dash] #gvColItem,body[data-view=dash] #gvPreviewItem,body[data-view=dash] .v3menu hr.gv-ganttonly:not(.gv-exp){display:none!important}
+body[data-view=dash] .tb-plan,body[data-view=dash] .tb-due,body[data-plan=cust] .tb-due,body[data-view=dash] .tb-mode,body[data-view=dash] .zctrl,body[data-view=dash] #gvColItem,body[data-view=dash] #gvPreviewItem,body[data-view=dash] .v3menu hr.gv-ganttonly:not(.gv-exp){display:none!important}
 .db-rmkt{font-size:12.5px;color:var(--text-main);padding:6px 4px;overflow-wrap:anywhere;white-space:pre-wrap}
 @media print{#bookBar{display:none}}
 </style>
@@ -1151,7 +1151,8 @@ body,body.dark{background:transparent!important;color:var(--tx)}
 </style>
 <!-- ═══ Phase 3 (Oct 2026): the customer status page on screen, in V2's style (the 1-page PDF keeps its TPAC layout). ═══ -->
 <style id="v2status">
-/* ── one plan, three views: Internal · Follow-up · Customer ── */
+/* ── one plan, two views: Internal (with a Due soon filter) · Customer ── */
+.gv-toolbar .tb-due.on{background:color-mix(in srgb,var(--ac) 16%,transparent)!important;color:var(--ac)!important;border-color:color-mix(in srgb,var(--ac) 45%,transparent)!important}
 .pv-n{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--warn);color:#0B1220;font:600 11px/18px var(--fb);text-align:center}
 .pv-n[hidden]{display:none}
 .gv-gchip{flex:none;font:500 11px/18px var(--fb);color:var(--mu);background:var(--hover);border-radius:6px;padding:0 6px;white-space:nowrap;max-width:92px;overflow:hidden;text-overflow:ellipsis}
@@ -1511,8 +1512,9 @@ window.addEventListener('storage', function(e){
   <main class="gv" id="gvMain">
     <div class="gv-toolbar">
       <span class="tb-seg gv-ganttonly" id="dashToggleBtn" role="group" aria-label="View"><button type="button" id="vwGantt" class="on" onclick="setGanttView(false)">Gantt</button><button type="button" id="vwDash" onclick="setGanttView(true)">Dashboard</button></span>
-      <span class="tb-seg tb-plan gv-ganttonly" role="group" aria-label="Who the timeline is for"><button type="button" id="pvPlan" class="on" onclick="setPlanView('plan')" title="The full plan">Internal</button><button type="button" id="pvFollow" onclick="setPlanView('follow')" title="Your weekly check: late, this week and the next 2 weeks">Follow-up</button><button type="button" id="pvCust" onclick="setPlanView('cust')" title="What the customer gets: gates and milestones">Customer<b id="pvMoved" class="pv-n" hidden></b></button></span>
+      <span class="tb-seg tb-plan gv-ganttonly" role="group" aria-label="Who the timeline is for"><button type="button" id="pvPlan" class="on" onclick="setPlanView('plan')" title="Your plan">Internal</button><button type="button" id="pvCust" onclick="setPlanView('cust')" title="What the customer gets: gates and milestones">Customer<b id="pvMoved" class="pv-n" hidden></b></button></span>
       <span class="tb-seg tb-mode gv-ganttonly" role="group" aria-label="Plan or actual dates" title="Plan: edit the planned dates. Actual: record what really happened."><button type="button" id="tbModeBase" class="on" onclick="setMode('baseline')">Plan</button><button type="button" id="tbModeAct" onclick="setMode('actual')">Actual</button></span>
+      <button type="button" class="tb-btn tb-due gv-ganttonly" id="pvFollow" aria-pressed="false" onclick="setPlanView(gvView==='follow'?'plan':'follow')" title="Weekly check: show only what is late, due this week or due in the next 2 weeks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="l">Due soon</span></button>
       <button type="button" class="tb-btn gv-statusonly" onclick="startTimeline()" title="Turn this project into a Gantt timeline from the stage-gate template"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="l">Start a timeline</span></button>
       <button type="button" class="tb-ic gv-undo" id="gvUndoBtn" onclick="undo()" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
       <button type="button" class="tb-ic gv-undo" id="gvRedoBtn" onclick="redo()" title="Redo (Ctrl+Y)" aria-label="Redo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
@@ -4777,10 +4779,10 @@ function gvRows(){
   });
   return rows;
 }
-/* ═════════════ ONE PLAN, THREE VIEWS (Dec 2026) ═════════════
-   Internal: the full plan, as always. Follow-up: the same tasks, filtered and grouped by urgency for the weekly check;
-   rows are ordinary task rows, so edits go straight into the plan. Customer: gates plus the tasks picked for the
-   customer, drawn with the export chart, with no owners, delays, critical path or notes.
+/* ═════════════ ONE PLAN, TWO VIEWS (Dec 2026) ═════════════
+   Internal: the full plan. Its Due soon button (gvView 'follow') filters the same tasks for the weekly check and groups
+   them by urgency; rows are ordinary task rows, so edits go straight into the plan. Customer: gates plus the tasks
+   picked for the customer, drawn with the export chart, with no owners, delays, critical path or notes.
    gvCust is saved with the project:
      dates   'exact' | 'weeks'      what the customer sees (Project settings > Customer timeline)
      links   true | false           arrows and the Depends on column
@@ -4803,7 +4805,7 @@ function setPlanView(v){
   else if(gvView==='follow'){ var tw=document.getElementById('gvTableWrap'); if(tw) tw.scrollTop=0; gvScrollToday(); }
 }
 function syncPlanPills(starts){
-  [['pvPlan','plan'],['pvFollow','follow'],['pvCust','cust']].forEach(function(p){ var b=document.getElementById(p[0]); if(b){ b.classList.toggle('on',gvView===p[1]); b.setAttribute('aria-pressed',gvView===p[1]); } });
+  [['pvPlan',gvView!=='cust'],['pvCust',gvView==='cust'],['pvFollow',gvView==='follow']].forEach(function(p){ var b=document.getElementById(p[0]); if(b){ b.classList.toggle('on',p[1]); b.setAttribute('aria-pressed',p[1]); } });
   document.body.dataset.plan=gvView;
   var n=custSentOk()&&!gvCust.live?custMoves(starts).length:0, bd=document.getElementById('pvMoved');
   if(bd){ bd.hidden=!n; bd.textContent=n; bd.title=n+' date'+(n===1?' has':'s have')+' moved since you sent the customer timeline on '+(gvCust.sent?bbFmtDate(gvCust.sent.on):''); }
@@ -5409,7 +5411,7 @@ function renderChartPane(starts){
   });
 
   s+=bg+grid+fg;
-  /* dependency arrows (not in the follow-up list: its rows are ordered by urgency, not by the plan) */
+  /* dependency arrows (not in the Due soon list: its rows are ordered by urgency, not by the plan) */
   if(colVis.arrows&&gvView!=='follow'){
     for(var ai=0;ai<tasks.length;ai++){
       var at=tasks[ai];

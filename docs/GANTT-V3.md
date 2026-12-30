@@ -201,6 +201,18 @@ Present mode shows the TPAC logo.
   this one row for project cards and the weekly PDF. A timeline saved before OTR existed is marked `stale: true`
   until it is opened once. No Apps Script change is needed (it is an ordinary ganttRead / ganttWrite key).
 
+## Copy steps from another project (Dec 2026)
+⋯ menu → **Copy steps from another project…** gives the open project its own copy of another plan's tasks (`cpOpen`, `cpApply`).
+- The list holds this file's projects, the books on this device, and every timeline in the Sheet's `npd-summary` row. The
+  plan is read from the Sheet when copying; a plan never opened since that row exists is not listed until opened once.
+- Copied: tasks, gates, owners, lengths, lags, segments, Depends on, which gates and tasks the customer sees. Fresh: status,
+  actual and fixed (pinned) dates. The chosen start date becomes the project's. Its own name, status lists, notes and
+  phase deadlines stay. One undo step.
+- A plan's row on the Sheet is keyed by project id, so the same id in two customer files is ONE plan. Opening a customer file
+  (.xlsx) that belongs to another customer therefore gives its projects new ids (separate copies) and keeps the open file's
+  customer name and meetings. Reopening a customer's own file keeps the ids.
+- Removing a project from a file only drops its `npd-summary` entry when that entry belongs to the same customer.
+
 ## One plan, two views (Dec 2026)
 The toolbar's **Internal | Customer** switch shows the same plan two ways, so dates are only kept once.
 - **Internal**: the full plan. The Gantt always opens here.

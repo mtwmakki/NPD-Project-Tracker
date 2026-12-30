@@ -835,6 +835,16 @@ header.hdr{display:none!important}
 .v3-add{margin-top:8px;display:inline-flex}
 .v3-btn{border:1px solid var(--border);background:var(--bg-sb);color:var(--text-main);border-radius:999px;padding:8px 16px;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
 .v3-btn.dark{background:var(--sv-ac);color:var(--sv-on-ac);border-color:var(--sv-ac)}
+.v3-modal.cp{width:520px}.cp-b{padding:16px 22px!important;display:flex;flex-direction:column;gap:16px}.cp-b p{margin:0}
+.cp-list{border:1px solid var(--border);border-radius:12px;overflow:auto;height:236px;flex:none;padding:4px;margin-top:-8px}
+.cp-list h4{margin:0;padding:12px 12px 4px;font:600 12px/16px var(--fb);color:var(--mu)}
+.cp-list label{display:flex;align-items:center;gap:12px;min-height:44px;padding:4px 12px;border-radius:8px;font:400 14px/20px var(--fb);cursor:pointer}
+.cp-list label:hover{background:var(--hover)}.cp-list label.on{background:color-mix(in srgb,var(--ac) 12%,transparent);font-weight:600}
+.cp-list input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--ac)}.cp-list label:focus-within{outline:2px solid var(--ac);outline-offset:-2px}
+.cp-list span{min-width:0;overflow-wrap:anywhere}.cp-list p{padding:16px 12px;font:400 13px/20px var(--fb);color:var(--mu)}
+.cp-what{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font:400 13px/20px var(--fb)}.cp-what dt{color:var(--mu)}.cp-what dd{margin:0}
+#cpNote{font:500 13px/20px var(--fb)}#cpNote:empty{display:none}.cp-err{color:var(--bad);font:500 13px/20px var(--fb)}.cp-err:empty{display:none}
+#cpGo:disabled{opacity:.45;cursor:default}
 .v3-mf{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:14px 22px;border-top:1px solid var(--border)}
 #psScrim .ppills{display:flex;flex-wrap:wrap;gap:6px}
 #mainSb .sec-title{cursor:default}
@@ -1485,6 +1495,7 @@ window.addEventListener('storage', function(e){
         <div class="v3lab gv-ganttonly">Plan</div>
         <button type="button" class="gv-ganttonly" id="gvPreviewItem" onclick="openPreview()">Preview and export the Gantt</button>
         <button type="button" class="gv-ganttonly" id="gvColItem" onclick="v3CloseMenus();openColMenuAt(event,document.getElementById('bbMoreBtn'))">Table columns&hellip;</button>
+        <button type="button" class="gv-ganttonly" id="cpItem" onclick="v3CloseMenus();cpOpen()" title="Gives this project its own copy of another project's tasks. The two plans stay separate. Ctrl+Z undoes">Copy steps from another project&hellip;</button>
         <button type="button" class="gv-ganttonly" onclick="loadNpdTemplate()" title="Replaces this project's tasks with the 116-task NPD Procedure Template (Ctrl+Z undoes)">Start from the NPD template&hellip;</button>
         <button type="button" class="gv-ganttonly" onclick="sopMasterDialog()" title="Replaces the tasks of this project with the SOP master template (IML, EBM/ISBM/IBM or injection, 6 TPAC gates). Ctrl+Z undoes">Start from the SOP master&hellip;</button>
         <hr>
@@ -1569,6 +1580,22 @@ window.addEventListener('storage', function(e){
   </aside>
   <!-- old drawer/tab plumbing kept as hidden stubs so legacy code finds its elements -->
   <div hidden><span id="btnModeTab"></span><span id="btnModeDrawer"></span></div>
+
+  <!-- ══ Copy steps from another project ══ -->
+  <div class="v3-scrim" id="cpScrim" onclick="if(event.target===this)cpClose()">
+    <div class="v3-modal cp" role="dialog" aria-modal="true" aria-labelledby="cpTitle">
+      <div class="v3-mh"><h2 id="cpTitle">Copy steps from another project</h2><button type="button" class="v3-x" onclick="cpClose()" title="Close (Esc)" aria-label="Close">&times;</button></div>
+      <div class="v3-mb cp-b">
+        <div class="v3-f"><label for="cpFind">Copy from</label><input type="text" id="cpFind" placeholder="Search project or customer" autocomplete="off" oninput="cpDraw()"></div>
+        <div class="cp-list" id="cpList" role="radiogroup" aria-label="Projects"></div>
+        <div class="v3-f"><label for="cpDate" id="cpDateL">Start date</label><input type="date" id="cpDate" oninput="cpSync()"></div>
+        <dl class="cp-what"><dt>Copied</dt><dd>Tasks, gates, owners, lengths, segments and Depends on links</dd><dt>Starts fresh</dt><dd>Status, actual dates and fixed dates</dd></dl>
+        <p id="cpNote"></p>
+        <p class="cp-err" id="cpErr" role="alert"></p>
+      </div>
+      <div class="v3-mf"><button type="button" class="v3-btn" onclick="cpClose()">Cancel</button><button type="button" class="v3-btn dark" id="cpGo" onclick="cpRun()" disabled>Copy steps</button></div>
+    </div>
+  </div>
 
   <!-- ══ Project settings: one centred window, closed by default ══ -->
   <div class="v3-scrim" id="psScrim" onclick="if(event.target===this)closeProjectSettings()">
@@ -4102,7 +4129,7 @@ function ganttPushSummary() {
       sm.at = old && cmp(old) === cmp(sm) ? old.at : now;
       env.projects[p.id] = sm;
     });
-    (book.removed || []).forEach(function (r) { var id = r && typeof r === 'object' ? r.id : r; if (id != null) delete env.projects[id]; });
+    (book.removed || []).forEach(function (r) { var id = r && typeof r === 'object' ? r.id : r; if (id != null && env.projects[id] && (env.projects[id].customer || '') === (book.customer || '')) delete env.projects[id]; });   /* only this customer's entry: the same project can still live in another customer's file */
     if (JSON.stringify(env.projects) === before) return;
     env.updatedAt = now;
     return ganttCloudWriteRaw(GANTT_SUMMARY_KEY, JSON.stringify(env));
@@ -5502,6 +5529,98 @@ function openSettings(section){
   var body=document.getElementById('psBody'), sec=section&&document.getElementById(section);
   if(body) body.scrollTop=sec?sec.offsetTop-12:0;
 }
+/* ---- Copy steps from another project (⋯ menu) ----
+   The open project gets its OWN copy of another plan's tasks: nothing links the two afterwards. Projects come from this
+   customer file, the books on this device, and the tracker's summary row on the Sheet (every customer). */
+var cpItems=[], cpPick='', cpBusy=false, cpFocus=null;
+function cpOpen(){
+  if(!book||!bookProject(book.activeId)) return;
+  closeSidePanel(); cpItems=cpLocal(); cpPick=''; cpBusy=false; cpFocus=document.activeElement;
+  var nm=(document.getElementById('iProj').value||'').trim()||'this project', n=tasks.length;
+  document.getElementById('cpDateL').textContent='Start date for '+nm;
+  document.getElementById('cpDate').value=document.getElementById('iDate').value||bookThisMonday();
+  document.getElementById('cpNote').textContent=n?'Replaces the '+n+' task'+(n===1?'':'s')+' now in '+nm+'. Ctrl+Z undoes.':'';
+  document.getElementById('cpErr').textContent=''; document.getElementById('cpFind').value='';
+  document.getElementById('cpScrim').classList.add('open');
+  var wait=GANTT_CLOUD; cpDraw(wait); document.getElementById('cpFind').focus();
+  if(wait) ganttCloudReadRaw(GANTT_SUMMARY_KEY).then(function(res){
+    var env=res&&res.exists&&res.data?(typeof res.data==='string'?JSON.parse(res.data):res.data):null, P=env&&env.projects||{};
+    for(var id in P) if(P[id]&&P[id].kind==='timeline') cpAdd(cpItems,id,P[id].name,P[id].customer);
+  }).catch(function(){ document.getElementById('cpErr').textContent='Could not reach the Sheet. Showing only the projects saved on this device.'; }).then(function(){ cpDraw(); });
+}
+function cpClose(){ if(cpBusy) return; document.getElementById('cpScrim').classList.remove('open'); if(cpFocus&&cpFocus.isConnected&&cpFocus.focus) cpFocus.focus(); }
+function cpAdd(list,id,name,cust,here){
+  id=String(id); if(id===String(book.activeId)||list.some(function(x){ return x.id===id; })) return;
+  list.push({id:id,name:String(name||'').trim()||'Untitled project',cust:String(cust||'').trim(),here:!!here});
+}
+function cpHasPlan(p){ return !!(p&&p.payload&&Array.isArray(p.payload.tasks)&&p.payload.tasks.length); }
+function cpBooks(fn){   /* the other customer files kept in this browser */
+  for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(!/^gantt3:book:[^:]+$/.test(k)||k===bookKey(book.id)) continue;
+    try{ var b=JSON.parse(localStorage.getItem(k)); if(b&&Array.isArray(b.projects)) fn(b); }catch(e){} }
+}
+function cpLocal(){
+  var out=[]; book.projects.forEach(function(p){ if(cpHasPlan(p)) cpAdd(out,p.id,p.payload.iProj,book.customer,true); });
+  cpBooks(function(b){ b.projects.forEach(function(p){ if(cpHasPlan(p)) cpAdd(out,p.id,p.payload.iProj,b.customer); }); });
+  return out;
+}
+function cpDraw(loading){
+  var q=document.getElementById('cpFind').value.trim().toLowerCase(), h='', last=null, box=document.getElementById('cpList'), top=box.scrollTop;
+  var L=cpItems.filter(function(x){ return !q||(x.name+' '+x.cust).toLowerCase().indexOf(q)>=0; })
+    .sort(function(a,b){ return (b.here-a.here)||(!a.cust-!b.cust)||a.cust.localeCompare(b.cust)||a.name.localeCompare(b.name); });
+  L.forEach(function(x){ var g=x.here?(x.cust?x.cust+' (this file)':'This file'):(x.cust||'No customer');
+    if(g!==last){ h+='<h4>'+gvEsc(g)+'</h4>'; last=g; }
+    h+='<label class="'+(x.id===cpPick?'on':'')+'"><input type="radio" name="cpP" value="'+gvEsc(x.id)+'"'+(x.id===cpPick?' checked':'')+' onchange="cpPick=this.value;cpSync()"><span>'+gvEsc(x.name)+'</span></label>'; });
+  if(loading===true) h+='<p>Loading projects from the Sheet…</p>';
+  else if(!L.length) h='<p>'+(q?'No project matches that search.':'No other project has a timeline yet.')+'</p>';
+  box.innerHTML=h; box.scrollTop=top; cpSync();
+}
+function cpSync(){
+  document.querySelectorAll('#cpList label').forEach(function(l){ l.classList.toggle('on',l.querySelector('input').value===cpPick); });
+  var b=document.getElementById('cpGo'); b.disabled=cpBusy||!cpPick||!document.getElementById('cpDate').value; b.textContent=cpBusy?'Copying…':'Copy steps';
+}
+/* The newest plan: this file's own copy, else the newer of the Sheet and this device. */
+function cpRead(id){
+  var p=bookProject(id); if(p) return Promise.resolve(p.payload);
+  var loc=null; cpBooks(function(b){ b.projects.forEach(function(x){ if(String(x.id)===id&&cpHasPlan(x)&&(!loc||GanttCloud.planTime(x.payload,0)>GanttCloud.planTime(loc,0))) loc=x.payload; }); });
+  if(!GANTT_CLOUD) return Promise.resolve(loc);
+  return ganttCloudReadPlan(id).then(function(r){ if(r.error&&!loc) throw new Error('read'); var c=r.payload?GanttCloud.choosePlan(loc,r.payload,r.sheetUpdatedAt):null; return c?c.payload:loc; });
+}
+/* A task as a plan step only: no status, actual dates, fixed dates or finish date kept from the other project. */
+function cpTask(t){
+  var c=JSON.parse(JSON.stringify(t));
+  ['pinDate','actPin','doneOn','planFin','stOverride'].forEach(function(k){ delete c[k]; });
+  for(var k in c) if(k.charAt(0)==='_') delete c[k];
+  c.actStart=0; c.actDur=0; return c;
+}
+function cpRun(){
+  if(cpBusy||!cpPick) return;
+  var id=cpPick, date=document.getElementById('cpDate').value, target=book.activeId, src=cpItems.filter(function(x){ return x.id===id; })[0], err=document.getElementById('cpErr');
+  if(!date||!src) return;
+  cpBusy=true; err.textContent=''; cpSync();
+  cpRead(id).then(function(pl){
+    if(!pl||!Array.isArray(pl.tasks)||!pl.tasks.length){ err.textContent=src.name+' has no tasks to copy.'; return; }
+    if(book.activeId!==target) return;
+    cpApply(pl,date); cpBusy=false; cpClose();
+    gvToast('Copied '+tasks.length+' tasks from '+src.name,'Undo',undo);
+  }).catch(function(e){ console.error('Copy steps failed:',e); err.textContent='Could not read '+src.name+' from the Sheet. Nothing was changed. Try again.'; })
+    .then(function(){ cpBusy=false; cpSync(); });
+}
+function cpApply(pl,date){
+  undoCapture(true);
+  var p=ganttBuildPayload(), c=JSON.parse(JSON.stringify(pl)), cv=custNorm(c.custView);
+  p.tasks=c.tasks.map(cpTask); p.iDate=date;
+  p.customPhases=c.customPhases||[]; if(c.activePhases) p.activePhases=c.activePhases;
+  if(typeof c.allowPhaseOverlap==='boolean') p.allowPhaseOverlap=c.allowPhaseOverlap;
+  if(c.defaultDurUnit) p.defaultDurUnit=c.defaultDurUnit;
+  p.custView=JSON.parse(JSON.stringify(gvCust)); p.custView.plan++; p.custView.hideG=cv.hideG;   /* a new plan: dates sent before belong to the old one */
+  p.status=JSON.parse(JSON.stringify(curStatus)); p.status.kind='timeline';
+  clearTimeout(ganttAutoSaveTimer);
+  undoRestoring=true;   /* one undo step, like startTimeline() */
+  try{ ganttHandleLoaded({exists:true,data:JSON.stringify(p),keepUndo:true},true); ganttSaveToFirebase(); }
+  finally{ undoRestoring=false; }
+  undoCapture(true);
+  showProjectView(); renderBookBar();
+}
 function closeProjectSettings(){ var m=document.getElementById('psScrim'); if(m) m.classList.remove('open'); }
 function closeSidePanel(){
   var sb=document.getElementById('mainSb'); if(sb) sb.classList.remove('open');
@@ -5536,6 +5655,7 @@ document.addEventListener('click',function(){ gvSegClose(); });
 document.addEventListener('keydown',function(e){
   if(e.key!=='Escape') return;
   gvSegClose();
+  if(document.getElementById('cpScrim').classList.contains('open')){ cpClose(); return; }
   var m=document.getElementById('psScrim');
   if(m&&m.classList.contains('open')){ closeProjectSettings(); return; }
   closeSidePanel();
@@ -6769,18 +6889,24 @@ function bookPayloadFromSheets(wb){
 function importWorkbook(wb, fileName){
   if(wb.SheetNames.indexOf('_BookData')>=0){
     var b=bookFromWorkbook(wb); if(!b||!b.projects.length) throw new Error('This customer file has no projects.');
+    var apart=!!(b.id&&b.id!==book.id), from=b.customer;
     var openName=String(book.customer||'').trim()||'the open customer file', n=book.projects.length;
-    if(n&&!confirm('Open '+(fileName||'this file')+'? The projects now open ('+openName+', '+n+' project'+(n===1?'':'s')+') will be replaced in this browser — Save (Excel) first if you need them.')) return 'cancelled';
+    if(n&&!confirm('Open '+(fileName||'this file')+'? The projects now open ('+openName+', '+n+' project'+(n===1?'':'s')+') will be replaced in this browser — Save (Excel) first if you need them.'+(apart?'\n\nThis file belongs to '+(from||'another customer file')+'. Its projects open here as separate copies, so edits here do not change the original.':''))) return 'cancelled';
     clearTimeout(ganttAutoSaveTimer);
     if(n){ ganttSaveToFirebase();   /* flush, then keep a copy of the book being replaced */
       try{ localStorage.setItem(bookKey(book.id)+':replaced:'+Date.now(), JSON.stringify(book)); }catch(e){} }
     var keep=b.activeId&&b.projects.some(function(p){ return p.id===b.activeId; })?b.activeId:b.projects[0].id;
+    if(apart){   /* another customer's file: its projects become separate copies. With the same ids both files would edit one plan on the Sheet. */
+      b.projects.forEach(function(p){ var nid=uid(); if(p.id===keep) keep=nid; p.id=nid; });
+      if(String(book.customer||'').trim()) ['customer','customerAt','nextMeeting','nextMeetingAt','lastMeeting','lastMeetingAt'].forEach(function(k){ b[k]=book[k]; });
+      b.projects.forEach(function(p){ p.payload.iCust=b.customer; p.payload.savedAt=new Date().toISOString(); });
+    }
     b.id=book.id; b.activeId=null;
     book=b; bookSave();
     book.projects.forEach(function(p){ ganttQueueProject(p.id); });
     ganttQueueBook();
     bookSwitch(keep);
-    if(typeof gvToast==='function') gvToast('Opened '+(fileName||'customer file'));
+    if(typeof gvToast==='function') { if(apart) gvToast('Opened as separate copies. Edits here do not change '+(from||'the original file')+'.','OK',function(){}); else gvToast('Opened '+(fileName||'customer file')); }
     return 'replaced';
   }
   var planStr=bookChunkRead(wb,'_PlanData');

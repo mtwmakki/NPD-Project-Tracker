@@ -217,5 +217,10 @@ The toolbar's **Internal | Follow-up | Customer** switch shows the same plan thr
   the sent dates; loading a template makes old ones not apply (`custView.plan`).
 - Dates follow the plan, or the actual schedule when the project is in Actual mode.
 
+## Depends on picker (Dec 2026)
+440px wide, up to 520px tall, with a search by number or name. It opens at the ticked or nearest task. Phases hidden in
+Project settings are not listed. A saved link to a hidden task is kept (the phase may come back); the table cell and
+task details show the visible task it really waits for, the same rule the schedule uses (`predsShown`).
+
 ## Next phases
 Later: phone layout.

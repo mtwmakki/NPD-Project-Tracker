@@ -4966,7 +4966,7 @@ function gvPredLabel(t,idx){
     return im?('#'+(getIdx(im.id)+1)+' (auto)'):'—';
   }
   var out=[];
-  ps.forEach(function(p){
+  predsShown(t).forEach(function(p){
     if(p==='prev'){ for(var i=idx-1;i>=0;i--){ if(tasks[i].phase===t.phase){ out.push('#'+(i+1)); break; } } }
     else { var px=getById(+p); if(px) out.push('#'+(getIdx(px.id)+1)); }
   });
@@ -5996,13 +5996,13 @@ function renderPanel(){
     html+='</div>';
     migratePreds(t);
     var cp=t.preds||[];
-    var tpl=[];cp.forEach(function(p){if(p==='prev'){tpl.push('Prev');}else{var px=getById(+p);if(px) tpl.push('#'+(getIdx(px.id)+1)+' '+px.name.slice(0,13)+(px.name.length>13?'…':''));}});
+    var tpl=[],cpS=predsShown(t);cpS.forEach(function(p){if(p==='prev'){tpl.push('Prev');}else{var px=getById(+p);if(px) tpl.push('#'+(getIdx(px.id)+1)+' '+px.name.slice(0,13)+(px.name.length>13?'…':''));}});
     var tpLbl=tpl.length?tpl.join(', '):'None',tpPh=!tpl.length;
     html+='<div class="tf"><label>Predecessors</label><div class="pred-dd-wrap"><div class="pred-dd-trigger" id="pred-dd-trigger-'+t.id+'" onclick="openPredDD(event,'+t.id+')"><span class="pred-dd-label'+(tpPh?' placeholder':'')+'">'  +tpLbl+'</span><i class="ti ti-chevron-down pred-dd-chevron"></i></div></div></div>';
     var depDesc='';
     if(!cp.length) depDesc='No dependency — starts at phase beginning.';
     else if(cp.indexOf('prev')>=0) depDesc='Starts after previous '+PLABEL[t.phase]+' task ends.';
-    else{var dn=[];cp.forEach(function(p){var px=getById(+p);if(px){var pxs=starts[px.id]||1;dn.push('#'+(getIdx(px.id)+1)+' ends W'+r1(pxs+durW(px)));}}); depDesc=dn.length?'Starts after: '+dn.join(', '):'';}
+    else{var dn=[];cpS.forEach(function(p){var px=getById(+p);if(px){var pxs=starts[px.id]||1;dn.push('#'+(getIdx(px.id)+1)+' ends W'+r1(pxs+durW(px)));}}); depDesc=dn.length?'Starts after: '+dn.join(', '):'';}
     html+='<p class="depdesc" id="depdesc-'+t.id+'">'+depDesc+'</p>';
 
     /* Actual fields — shown only in actual mode */
@@ -6187,8 +6187,16 @@ function cascadeActualDelays(changedId){
 function updPhase(id,v){var t=getById(id);if(!t) return;t.phase=v;migratePreds(t);t.preds=[];sortTasks();renderPanel();renderGantt();renderWorkingView();ganttAutoSave();}
 /* A link to a task in a phase hidden in Project settings: the picker does not list it, and never drops it (the phase may be shown again). */
 function predHidden(p){var x=p==='prev'?null:getById(+p);return !!x&&activePhases[x.phase]===false;}
+/* The links as the schedule uses them: a hidden task is replaced by the tasks it waits for itself (same rule as computeStarts). */
+function predsShown(t){
+  var out=[], add=function(p,depth){
+    if(!predHidden(p)){ if(!out.some(function(q){ return String(q)===String(p); })) out.push(p); return; }
+    var h=getById(+p); if(depth<30) resolvePredsForTask(h,getIdx(h.id)).forEach(function(q){ add(q,depth+1); }); };
+  (t.preds||[]).forEach(function(p){ add(p,0); });
+  return out.filter(function(p){ return +p!==t.id; });
+}
 function togglePred(id,val,checked){var t=getById(id);if(!t) return;migratePreds(t);if(val==='none') t.preds=t.preds.filter(predHidden);else{var v=isNaN(+val)?val:+val;t.preds=t.preds.filter(function(p){return p!=='none'&&String(p)!==String(v);});if(checked) t.preds.push(v);}pddSync();updatePredLabel(id);renderGantt();renderWorkingView();ganttAutoSave();}
-function updatePredLabel(id){var t=getById(id);if(!t) return;migratePreds(t);var el=document.getElementById('pred-dd-trigger-'+id);if(!el) return;var lbl=el.querySelector('.pred-dd-label');if(!lbl) return;var preds=t.preds||[];if(!preds.length){lbl.textContent='None';lbl.className='pred-dd-label placeholder';return;}var pts=[];preds.forEach(function(p){if(p==='prev'){pts.push('Prev');}else{var px=getById(+p);if(px) pts.push('#'+(getIdx(px.id)+1)+' '+px.name.slice(0,12)+(px.name.length>12?'…':''));}});lbl.textContent=pts.join(', ');lbl.className='pred-dd-label';}
+function updatePredLabel(id){var t=getById(id);if(!t) return;migratePreds(t);var el=document.getElementById('pred-dd-trigger-'+id);if(!el) return;var lbl=el.querySelector('.pred-dd-label');if(!lbl) return;var preds=predsShown(t);if(!preds.length){lbl.textContent='None';lbl.className='pred-dd-label placeholder';return;}var pts=[];preds.forEach(function(p){if(p==='prev'){pts.push('Prev');}else{var px=getById(+p);if(px) pts.push('#'+(getIdx(px.id)+1)+' '+px.name.slice(0,12)+(px.name.length>12?'…':''));}});lbl.textContent=pts.join(', ');lbl.className='pred-dd-label';}
 function addTaskToPhase(phase,asMilestone){tasks.push({id:tid++,name:asMilestone?'New Milestone':'New Task',phase:phase,seg:'Mold',dur:asMilestone?0:(defaultDurUnit==='days'?5:1),durUnit:defaultDurUnit,preds:['prev'],lag:0,actStart:0,actDur:0,milestone:!!asMilestone});sortTasks();renderPanel();renderGantt();renderWorkingView();ganttAutoSave();}
 function updSegField(el){
   var id=+el.getAttribute('data-id');
@@ -6793,7 +6801,7 @@ function openPredDD(e,tid,anchorEl){
   }
   h+='<div class="pred-dd-none" hidden>No task matches.</div></div>';
   var hid=t.preds.filter(predHidden).length;
-  if(hid) h+='<div class="pred-dd-foot">'+(hid===1?'1 link to a hidden phase is kept.':hid+' links to hidden phases are kept.')+'</div>';
+  if(hid) h+='<div class="pred-dd-foot">'+(hid===1?'1 link goes to a hidden phase. It is kept, and skipped in the schedule.':hid+' links go to hidden phases. They are kept, and skipped in the schedule.')+'</div>';
   menu.innerHTML=h;
   pddSync();
   // Always move to body last child so it renders above everything

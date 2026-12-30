@@ -201,6 +201,25 @@ Present mode shows the TPAC logo.
   this one row for project cards and the weekly PDF. A timeline saved before OTR existed is marked `stale: true`
   until it is opened once. No Apps Script change is needed (it is an ordinary ganttRead / ganttWrite key).
 
+## Segments (Dec 2026)
+**Standard list** (`SEG_CLR`, in this order): Design, Artwork Development, Label Development, Pilot Mold Development, Commercial
+Mold Development, Machine, Auxiliaries, Robot, EOAT. One colour each, the same on screen and in exports. People can still add
+their own from a task's Segment list. Templates and new tasks use only these: a new task continues its gate's last segment
+(`gvNewSeg`), and in the templates packing and shipping belong to the block they serve.
+- Plans made earlier keep their old names. "Use the standard names in this plan" (Segment list or Project settings › Segments,
+  shown only when there is something to change) turns Label and Artwork into their Development segment and Mold into Design,
+  Pilot or Commercial by gate (`gvOldSegs`). It asks first and can be undone. Logistics, Assembly and Packaging have no standard
+  name and stay.
+
+**Segments button** (toolbar): a header in each gate wherever the segment changes (`gvSegGroups`), with fold, count, dates,
+done / late and a bar on the chart.
+- Tasks keep their order, numbers and links. A segment that comes back later in the gate says "part 2 of 5" and also shows the
+  total for all its parts in that gate.
+- On / off is remembered per device (`gantt3:segs`).
+- Dragging a task among another segment's tasks, or onto its header, changes its segment. "+ Task" on a header adds one at the
+  end of that part.
+- The internal Preview / PNG / PDF follows the button. The customer timeline and Due soon never show segment headers.
+
 ## Copy steps from another project (Dec 2026)
 ⋯ menu → **Copy steps from another project…** gives the open project its own copy of another plan's tasks (`cpOpen`, `cpApply`).
 - The list holds this file's projects, the books on this device, and every timeline in the Sheet's `npd-summary` row. The

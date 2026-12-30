@@ -860,7 +860,7 @@ header.hdr{display:none!important}
 .gv-segmenu>button.cur{font-weight:600;background:var(--g100)}
 .gv-segmenu .gv-sw{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
 [data-mode=present] .gv-more,[data-mode=present] #psScrim{display:none!important}
-body[data-view=dash] .tb-plan,body[data-view=dash] .tb-due,body[data-plan=cust] .tb-due,body[data-view=dash] .tb-mode,body[data-view=dash] .zctrl,body[data-view=dash] #gvColItem,body[data-view=dash] #gvPreviewItem,body[data-view=dash] .v3menu hr.gv-ganttonly:not(.gv-exp){display:none!important}
+body[data-view=dash] .tb-plan,body[data-view=dash] .tb-due,body[data-plan=cust] .tb-due,body[data-plan=follow] .tb-segs,body[data-view=dash] .tb-mode,body[data-view=dash] .zctrl,body[data-view=dash] #gvColItem,body[data-view=dash] #gvPreviewItem,body[data-view=dash] .v3menu hr.gv-ganttonly:not(.gv-exp){display:none!important}
 .db-rmkt{font-size:12.5px;color:var(--text-main);padding:6px 4px;overflow-wrap:anywhere;white-space:pre-wrap}
 @media print{#bookBar{display:none}}
 </style>
@@ -1109,6 +1109,13 @@ body,body.dark{background:transparent!important;color:var(--tx)}
 #gvTbl .gv-phase-bar b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:72px;flex:0 1 auto}
 #gvTbl .gv-phase-bar .pn{font:500 12px/1 var(--fm);color:var(--mu)}
 #gvTbl .gv-phase-bar .prng{color:var(--mu);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 4 auto}   /* the dates give way before the name */
+#gvTbl tr.gv-segrow td{background:color-mix(in srgb,var(--pc) 5%,var(--surf-solid))!important}#gvTbl tr.gv-segrow .gv-phase-bar{padding-left:20px}
+#gvTbl tr.gv-segrow .pcv{border:0;background:none;padding:0;cursor:pointer}
+#gvTbl .gv-phase-bar .sdn{color:var(--mu);font-size:12.5px;white-space:nowrap}#gvTbl .gv-phase-bar .sdn em{font-style:normal;font-weight:600;color:var(--bad)}
+#gvTbl tr.gv-segrow b{flex:none;min-width:0;max-width:60%}#gvTbl tr.gv-segrow .sdn{margin-left:8px}
+@media (max-width:760px){#gvTbl tr.gv-segrow :is(.prng,.sdn){display:none}#gvTbl tr.gv-segrow .gv-phase-bar{padding-left:12px}}
+@media (min-width:761px) and (max-width:1420px){.gv-toolbar #gvGearBtn .l{display:none}.gv-toolbar #gvGearBtn{width:40px;padding:0!important;justify-content:center}}   /* keeps the toolbar on one line on laptops */
+#gvTbl tr.gv-segrow.drop-in td{box-shadow:inset 0 0 0 2px var(--pc)}
 #gvTbl .gv-phase-bar .pacts{margin-left:auto;display:flex;gap:4px;opacity:0;transition:opacity .15s}
 #gvTbl tr.gv-phaserow:hover .pacts,#gvTbl tr.gv-phaserow:focus-within .pacts{opacity:1}
 #gvTbl .gv-phase-add{width:auto;height:26px;padding:0 10px 0 8px;margin:0;border-radius:13px;background:var(--surf-solid);border:1px solid var(--line-2);color:var(--ac);font:600 12px/1 var(--fb)!important;display:inline-flex;align-items:center;gap:4px;transform:none!important;cursor:pointer}
@@ -1527,6 +1534,7 @@ window.addEventListener('storage', function(e){
       <span class="tb-seg tb-plan gv-ganttonly" role="group" aria-label="Who the timeline is for"><button type="button" id="pvPlan" class="on" onclick="setPlanView('plan')" title="Your plan">Internal</button><button type="button" id="pvCust" onclick="setPlanView('cust')" title="What the customer gets: gates and milestones">Customer<b id="pvMoved" class="pv-n" hidden></b></button></span>
       <span class="tb-seg tb-mode gv-ganttonly" role="group" aria-label="Plan or actual dates" title="Plan: edit the planned dates. Actual: record what really happened."><button type="button" id="tbModeBase" class="on" onclick="setMode('baseline')">Plan</button><button type="button" id="tbModeAct" onclick="setMode('actual')">Actual</button></span>
       <button type="button" class="tb-btn tb-due gv-ganttonly" id="pvFollow" aria-pressed="false" onclick="setPlanView(gvView==='follow'?'plan':'follow')" title="Weekly check: show only what is late, due this week or due in the next 2 weeks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="l">Due soon</span></button>
+      <button type="button" class="tb-btn tb-due tb-segs gv-ganttonly" id="segBtn" aria-pressed="false" onclick="toggleSegs()" title="Group the tasks of each gate by segment (Mold, Label, Artwork…)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M9 10h11M9 14.5h11M4 19h16"/></svg><span class="l">Segments</span></button>
       <button type="button" class="tb-btn gv-statusonly" onclick="startTimeline()" title="Turn this project into a Gantt timeline from the stage-gate template"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="l">Start a timeline</span></button>
       <button type="button" class="tb-ic gv-undo" id="gvUndoBtn" onclick="undo()" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
       <button type="button" class="tb-ic gv-undo" id="gvRedoBtn" onclick="redo()" title="Redo (Ctrl+Y)" aria-label="Redo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
@@ -3782,6 +3790,7 @@ function ganttApplyLoaded(res, fromFile) {
           var el = document.querySelector('.ppill[data-ph="'+p+'"]');
           if (el) el.classList.toggle('active', !!activePhases[p]);
         });
+        tasks.forEach(function(t){ if(t.seg) addCustomSegment(t.seg); });   /* the plan's own segments stay in the lists after a reload */
         sortTasks();
         curStatus = stEnsure(d, bookTodayISO()).status;
         if (statusEl && !(res && res.quietStatus)) statusEl.textContent = 'Loaded ✓';
@@ -4754,6 +4763,7 @@ function gvDragLeave(e){ e.currentTarget.classList.remove('drop-above','drop-bel
 function gvDragEnd(e){
   gvDragId=null;
   document.querySelectorAll('.gv-row').forEach(function(r){ r.classList.remove('dragging','drop-above','drop-below'); });
+  document.querySelectorAll('.gv-segrow.drop-in').forEach(function(r){ r.classList.remove('drop-in'); });
 }
 function gvDrop(e,targetId){
   e.preventDefault();
@@ -4764,15 +4774,19 @@ function gvDrop(e,targetId){
   if(gvDragId===null||gvDragId===targetId){ gvDragId=null; return; }
   var src=getById(gvDragId), dst=getById(targetId);
   if(!src||!dst){ gvDragId=null; return; }
-  /* Dropping into another phase re-homes the task, which is how MS Project
-     behaves and saves a separate "change phase" step. */
+  gvMoveTask(src.id,dst.id,above);
+  gvDragId=null;
+}
+/* Dropping into another phase re-homes the task, which is how MS Project behaves and saves a separate "change phase" step.
+   Grouped by segment, it joins the segment it is dropped in as well. */
+function gvMoveTask(id,targetId,above){
+  var src=getById(id), dst=getById(targetId); if(!src||!dst||src===dst) return;
   src.phase=dst.phase;
-  var si=getIdx(src.id);
-  tasks.splice(si,1);
+  if(GV_SEGS&&(src.seg||'')!==(dst.seg||'')){ src.seg=dst.seg; gvToast('Moved to '+(dst.seg||'No segment')); }
+  tasks.splice(getIdx(src.id),1);
   var di=getIdx(dst.id);
   tasks.splice(above?di:di+1,0,src);
   sortTasks();
-  gvDragId=null;
   refreshAll();
 }
 
@@ -4793,6 +4807,25 @@ function currentPhaseForAdd(){
 
 /* Ordered rows: each active phase banner followed by its tasks. Both panes
    iterate this same list, which is what guarantees row alignment. */
+/* ---- Segments (toolbar button): the tasks of each gate grouped by segment. Only the view changes: a task keeps its
+   place and number in the plan, so Depends on still matches. Remembered on this device; the internal PDF / PNG follows it. ---- */
+var GV_SEGS=(function(){ try{ return localStorage.getItem('gantt3:segs')==='1'; }catch(e){ return false; } })(), segCollapsed={};
+function toggleSegs(){
+  GV_SEGS=!GV_SEGS; try{ localStorage.setItem('gantt3:segs',GV_SEGS?'1':'0'); }catch(e){}
+  renderWorkingView(); renderGantt();
+}
+function segKey(ph,seg){ return ph+'|'+(seg||''); }
+function toggleSegCollapse(ph,i){ var g=gvSegGroups(ph)[i]; if(!g) return; var k=segKey(ph,g.seg); segCollapsed[k]=!segCollapsed[k]; renderWorkingView(); }
+/* [{seg,list}] for one gate, in the order each segment first comes up in the plan */
+function gvSegGroups(ph){
+  var out=[], at={}; tasks.forEach(function(t){ if(t.phase!==ph) return; var g=t.seg||'', k='s:'+g; if(!at[k]) out.push(at[k]={seg:g,list:[]}); at[k].list.push(t); }); return out;
+}
+function gvSegDrop(e,ph,i){   /* a task dropped on a segment header joins that segment, after its last task */
+  var g=gvSegGroups(ph)[i], last=null; e.currentTarget.classList.remove('drop-in'); if(!g||gvDragId===null) return;
+  g.list.forEach(function(t){ if(t.id!==gvDragId) last=t; });
+  if(!last){ gvDragId=null; return; }
+  gvMoveTask(gvDragId,last.id,false); gvDragId=null;
+}
 function gvRows(){
   var rows=[];
   ensurePhasesRegistered();
@@ -4803,7 +4836,11 @@ function gvRows(){
     if(!inPhase.length) return;
     var collapsed=!!phaseCollapsed[ph];
     rows.push({type:'phase',phase:ph,collapsed:collapsed,count:inPhase.length});
-    if(!collapsed) inPhase.forEach(function(t){ rows.push({type:'task',task:t}); });
+    if(collapsed) return;
+    if(!GV_SEGS){ inPhase.forEach(function(t){ rows.push({type:'task',task:t}); }); return; }
+    gvSegGroups(ph).forEach(function(g,i){ var c=!!segCollapsed[segKey(ph,g.seg)];
+      rows.push({type:'seg',phase:ph,i:i,seg:g.seg,list:g.list,collapsed:c});
+      if(!c) g.list.forEach(function(t){ rows.push({type:'task',task:t}); }); });
   });
   return rows;
 }
@@ -4833,6 +4870,7 @@ function setPlanView(v){
   else if(gvView==='follow'){ var tw=document.getElementById('gvTableWrap'); if(tw) tw.scrollTop=0; gvScrollToday(); }
 }
 function syncPlanPills(starts){
+  var sb=document.getElementById('segBtn'); if(sb){ sb.classList.toggle('on',GV_SEGS); sb.setAttribute('aria-pressed',GV_SEGS); }
   [['pvPlan',gvView!=='cust'],['pvCust',gvView==='cust'],['pvFollow',gvView==='follow']].forEach(function(p){ var b=document.getElementById(p[0]); if(b){ b.classList.toggle('on',p[1]); b.setAttribute('aria-pressed',p[1]); } });
   document.body.dataset.plan=gvView;
   var n=custSentOk()&&!gvCust.live?custMoves(starts).length:0, bd=document.getElementById('pvMoved');
@@ -5037,14 +5075,14 @@ function gvPredLabel(t,idx){
   });
   return out.length?out.join(', '):'—';
 }
-function phaseSummaryFor(ph,starts){
-  var pt=tasks.filter(function(t){return t.phase===ph;});
+function phaseSummaryFor(ph,starts){ return gvListSummary(tasks.filter(function(t){return t.phase===ph;}),starts); }
+function gvListSummary(pt,starts){
   if(!pt.length) return null;
   var mn=Infinity,mx=0;
   pt.forEach(function(t){ var st=starts[t.id]||1; mn=Math.min(mn,st); mx=Math.max(mx,st+durW(t)); });
   if(!isFinite(mn)) return null;
   var sd=dateFromWeek(mn);
-  return {start:sd,finish:mx>mn?new Date(Math.max(sd.getTime(),dateFromWeek(mx).getTime()-86400000)):sd,weeks:Math.round(mx-mn),days:Math.round((mx-mn)*5),milestones:mx<=mn};
+  return {a:mn,b:mx,start:sd,finish:mx>mn?new Date(Math.max(sd.getTime(),dateFromWeek(mx).getTime()-86400000)):sd,weeks:Math.round(mx-mn),days:Math.round((mx-mn)*5),milestones:mx<=mn};
 }
 /* "25 Nov → 25 Dec · 4 wks"; a gate made only of milestones: "11 Dec · milestone" */
 function gvPhaseRange(sum,arrow){ if(!sum) return ''; if(sum.milestones) return gvDay(sum.start)+' · milestone';
@@ -5127,6 +5165,19 @@ function renderTaskGrid(starts){
   rows.forEach(function(r){
     if(r.type==='group'){
       h+='<tr class="gv-phaserow gv-grp '+r.key+'"><td colspan="'+span+'"><div class="gv-phase-bar"><i class="psw"></i><b>'+r.label+'</b><span class="pn">'+r.count+'</span></div></td></tr>';
+      return;
+    }
+    if(r.type==='seg'){
+      var sn=r.seg||'No segment', dn=0, lt=0; r.list.forEach(function(t){ var x=taskStatus(t,starts,stTd); if(x===5) dn++; else if(x===3||x===4) lt++; });
+      var hold="'"+r.phase+"',"+r.i;
+      h+='<tr class="gv-phaserow gv-segrow'+(r.collapsed?' col':'')+'" title="Click to '+(r.collapsed?'show':'hide')+' the '+gvEsc(sn)+' tasks" onclick="toggleSegCollapse('+hold+')"'
+        +' ondragover="if(gvDragId!==null){event.preventDefault();this.classList.add(\'drop-in\')}" ondragleave="this.classList.remove(\'drop-in\')" ondrop="event.preventDefault();gvSegDrop(event,'+hold+')">'
+        +'<td colspan="'+span+'" style="--pc:'+(pal[r.seg]||pal._).fill+'"><div class="gv-phase-bar">'
+        +'<button type="button" class="pcv" aria-expanded="'+!r.collapsed+'" aria-label="'+gvEsc(sn)+' tasks">'+gvIco('chev')+'</button><i class="psw"></i><b>'+gvEsc(sn)+'</b><span class="pn">'+r.list.length+'</span>'
+        +'<span class="prng">'+gvPhaseRange(gvListSummary(r.list,starts),' &rarr; ').replace(' · ',' &middot; ')+'</span>'
+        +'<span class="sdn">'+dn+' of '+r.list.length+' done'+(lt?' &middot; <em>'+lt+' late</em>':'')+'</span>'
+        +'<span class="pacts"><button type="button" class="gv-phase-add" aria-label="Add a task to '+gvEsc(sn)+'" onclick="event.stopPropagation();addTaskToSeg('+hold+')">'+gvIco('plus')+'Task</button></span>'
+        +'</div></td></tr>';
       return;
     }
     if(r.type==='phase'){
@@ -5314,6 +5365,15 @@ function gvTheme(){
     fb:gvCss('--fb','system-ui,sans-serif').replace(/"/g,"'"), fm:gvCss('--fm','ui-monospace,monospace').replace(/"/g,"'") };
 }
 var GV_SEG_ORDER=['Mold','Label','Machine','Assembly','Packaging','Logistics'];
+/* Segments people add themselves get colours the six standard ones don't use, the same on screen and in the exports */
+function gvOwnSegColors(){
+  var std=['Mold','Label','Machine','Assembly','Packaging','Logistics'], C=['#A2845E','#8E4EC6','#5B7083','#B45309','#0F766E'], used={}, n=0, out={};
+  tasks.forEach(function(t){ if(t.seg) used[t.seg]=1; });
+  SEGMENTS.concat(Object.keys(used)).filter(function(x,i,a){ return std.indexOf(x)<0&&a.indexOf(x)===i; })
+    .sort(function(a,b){ return (used[b]||0)-(used[a]||0)||(a<b?-1:1); })
+    .forEach(function(x){ out[x]=/^artwork$/i.test(x)?'#D6409F':C[n++%C.length]; });
+  return out;
+}
 function gvSegPalette(){
   var base=[gvCss('--c1'),gvCss('--info'),gvCss('--ok'),gvCss('--c2'),gvCss('--warn'),gvCss('--mu')].filter(Boolean), seen={}, out=[];
   base.forEach(function(x){ var k=x.toLowerCase(); if(!seen[k]){ seen[k]=1; out.push(x); } });
@@ -5321,10 +5381,17 @@ function gvSegPalette(){
   while(out.length<GV_SEG_ORDER.length) out.push(extra.shift()||'#98A2AE');
   var P={}, list=GV_SEG_ORDER.concat((typeof SEGMENTS!=='undefined'?SEGMENTS:[]).filter(function(s){ return GV_SEG_ORDER.indexOf(s)<0; }));
   list.forEach(function(s,i){ var f=out[i%out.length]; P[s]={fill:f,ink:gvInk(f)}; });
+  var own=gvOwnSegColors(); for(var on in own) P[on]={fill:own[on],ink:gvInk(own[on])};
   var o=gvCss('--mu','#98A2AE'); P._={fill:o,ink:gvInk(o)};
   return P;
 }
 
+/* A segment's bar: a bracket from its first start to its last finish (a small diamond when it only has milestones) */
+function gvSegBar(x,w,m,c){
+  if(w<=0) return '<path d="M'+x+' '+(m-5)+' l5 5 l-5 5 l-5 -5 z" fill="'+c+'"/>';
+  if(w<12) return '<rect x="'+x+'" y="'+(m-4)+'" width="'+w+'" height="5" fill="'+c+'"/>';
+  return '<path d="M'+x+' '+(m-4)+' h'+w+' v9 l-5 -5 h-'+(w-10)+' l-5 5 z" fill="'+c+'"/>';
+}
 /* ---- right timeline, row-aligned to the grid ---- */
 function renderChartPane(starts){
   var host=document.getElementById('gvChart'); if(!host) return;
@@ -5382,6 +5449,14 @@ function renderChartPane(starts){
   rows.forEach(function(r){
     if(r.type==='group'){
       bg+='<rect x="0" y="'+y+'" width="'+W+'" height="'+GV_ROW+'" fill="'+gvMix(r.key==='late'?th.bad:r.key==='done'?th.ok:th.ac,th.bg,0.07)+'"/><line x1="0" y1="'+(y+GV_ROW)+'" x2="'+W+'" y2="'+(y+GV_ROW)+'" stroke="'+th.line+'"/>';
+      y+=GV_ROW; return;
+    }
+    if(r.type==='seg'){
+      var sc2=(pal[r.seg]||pal._).fill, ss=gvListSummary(r.list,starts), my=y+GV_ROW/2;
+      bg+='<rect x="0" y="'+y+'" width="'+W+'" height="'+GV_ROW+'" fill="'+gvMix(sc2,th.bg,0.05)+'"/><line x1="0" y1="'+(y+GV_ROW)+'" x2="'+W+'" y2="'+(y+GV_ROW)+'" stroke="'+th.line+'"/>';
+      if(ss){ var sx=(ss.a-1)*WW, sw=(ss.b-ss.a)*WW, sl=(r.seg||'No segment')+(ss.milestones?'':' · '+(ss.weeks>=1?gvWks(ss.weeks):ss.days+' day'+(ss.days===1?'':'s'))), tx=sx+sw+(ss.milestones?12:8), ta='start';
+        if(tx+sl.length*6.6>W&&sx-8-sl.length*6.6>0){ tx=sx-(ss.milestones?12:8); ta='end'; }
+        fg+=gvSegBar(sx,sw,my,sc2)+'<text x="'+tx+'" y="'+(my+4)+'" font-size="11.5" font-weight="600" fill="'+th.tx+'" text-anchor="'+ta+'">'+gvEsc(sl)+'</text>'; }
       y+=GV_ROW; return;
     }
     if(r.type==='phase'){
@@ -5626,7 +5701,7 @@ function closeSidePanel(){
   var sb=document.getElementById('mainSb'); if(sb) sb.classList.remove('open');
 }
 /* ---- segment list in the grid (no panel) ---- */
-function gvSetSeg(id,v){ upd(id,'seg',v); try{ renderWorkingView(); }catch(e){} }
+function gvSetSeg(id,v){ upd(id,'seg',v); var st=getById(id); if(st) segCollapsed[segKey(st.phase,v)]=false;   /* never move a task out of sight */ try{ renderWorkingView(); }catch(e){} }
 function gvSegClose(){ var m=document.getElementById('gvSegMenu'); if(m) m.classList.remove('open'); }
 function gvSegOpen(ev,id,btn){
   ev.stopPropagation();
@@ -6355,6 +6430,12 @@ function predsShown(t){
 }
 function togglePred(id,val,checked){var t=getById(id);if(!t) return;migratePreds(t);if(val==='none') t.preds=t.preds.filter(predHidden);else{var v=isNaN(+val)?val:+val;t.preds=t.preds.filter(function(p){return p!=='none'&&String(p)!==String(v);});if(checked) t.preds.push(v);}pddSync();updatePredLabel(id);renderGantt();renderWorkingView();ganttAutoSave();}
 function updatePredLabel(id){var t=getById(id);if(!t) return;migratePreds(t);var el=document.getElementById('pred-dd-trigger-'+id);if(!el) return;var lbl=el.querySelector('.pred-dd-label');if(!lbl) return;var preds=predsShown(t);if(!preds.length){lbl.textContent='None';lbl.className='pred-dd-label placeholder';return;}var pts=[];preds.forEach(function(p){if(p==='prev'){pts.push('Prev');}else{var px=getById(+p);if(px) pts.push('#'+(getIdx(px.id)+1)+' '+px.name.slice(0,12)+(px.name.length>12?'…':''));}});lbl.textContent=pts.join(', ');lbl.className='pred-dd-label';}
+/* New task at the end of a segment: it follows the segment's last task and sits last in the gate, so no other task's number or link moves. */
+function addTaskToSeg(ph,i){
+  var g=gvSegGroups(ph)[i]; if(!g) return; segCollapsed[segKey(ph,g.seg)]=false;
+  tasks.push({id:tid++,name:'New Task',phase:ph,seg:g.seg,dur:defaultDurUnit==='days'?5:1,durUnit:defaultDurUnit,preds:[g.list[g.list.length-1].id],lag:0,actStart:0,actDur:0,milestone:false});
+  sortTasks();renderPanel();renderGantt();renderWorkingView();ganttAutoSave();
+}
 function addTaskToPhase(phase,asMilestone){tasks.push({id:tid++,name:asMilestone?'New Milestone':'New Task',phase:phase,seg:'Mold',dur:asMilestone?0:(defaultDurUnit==='days'?5:1),durUnit:defaultDurUnit,preds:['prev'],lag:0,actStart:0,actDur:0,milestone:!!asMilestone});sortTasks();renderPanel();renderGantt();renderWorkingView();ganttAutoSave();}
 function updSegField(el){
   var id=+el.getAttribute('data-id');
@@ -6479,7 +6560,7 @@ function gvDrawChart(gc,C){
   var X={bg:'#FFFFFF',tx:'#111114',mu:'#5C5C63',hint:'#8E8E93',line:'#E6E6E6',line2:'#C6C6C8',alt:'#F9F9F9',meta:'#F5F5F7',bad:'#FF383C',ac:'#0088FF',ok:'#34C759'};
   if(GS){ X.bad='#111114'; X.ac='#444448'; X.ok='#6E6E73'; }
   var SEGC={Mold:'#0088FF',Label:'#6155F5',Machine:'#34C759',Assembly:'#FF8D28',Packaging:'#48484A',Logistics:'#1AA8AC'}, SEGX=['#AF52DE','#FF2D55','#A2845E','#00A8A0','#5856D6'], GSX=['#3A3A3C','#6E6E73','#9A9AA0','#545458','#828287','#B0B0B5'];
-  var segFill=function(sg){ var i=SEGMENTS.indexOf(sg); if(GS) return GSX[(i<0?0:i)%GSX.length]; if(LC) return '#4B6EA8'; return SEGC[sg]||SEGX[(i<0?0:i)%SEGX.length]; };
+  var segFill=function(sg){ var i=SEGMENTS.indexOf(sg); if(GS) return GSX[(i<0?0:i)%GSX.length]; if(LC) return '#4B6EA8'; return SEGC[sg]||OWN[sg]||SEGX[(i<0?0:i)%SEGX.length]; }, OWN=gvOwnSegColors();
   var phaseClr=function(ph){ if(GS) return '#808084'; if(LC) return '#4B6EA8'; return (PC[ph]&&PC[ph].bar)||'#8E8E93'; };
   var ST={1:{bg:'#EBEBEC',fg:'#2E2E30'},2:{bg:'#D6EBFF',fg:'#004785'},3:{bg:'#FFEEDF',fg:'#854915'},4:{bg:'#FFDDDD',fg:'#851D1F'},5:{bg:'#DDF6E3',fg:'#1B672E'}};
   if(GS) for(var sk in ST) ST[sk]={bg:'#EDEDEE',fg:'#1C1C1E'};
@@ -6562,7 +6643,10 @@ function gvDrawChart(gc,C){
   var custGateCells=function(g){ var cx=PL+CID+CTK, m=y+PHR/2; CK.forEach(function(c){
     if(c[0]==='status') tbl+=chip(g._st,cx,c[2],m); else if(c[0]==='gvPred') tbl+=T(cx+4,m+3.4,fit(C.dep(g)||'–',9.5,600,c[2]-6),{fs:9.5,fw:600}); else tbl+=T(cx+4,m+3.4,C.fmt(c[0]==='gvStart'?g._s:g._f),{fs:9.5,fw:600,mono:true}); cx+=c[2]; }); };
   var y=y0+HH, bg='', grid='', tbl='', fg='', bpos={}, lastPh=null, ri=0, used={}, nRows=0, rowTops=[];
-  tasks.forEach(function(t,ti){
+  var segs=!C&&GV_SEGS, lastSeg=null, segOf={}, list=tasks.map(function(t,ti){ return {t:t,ti:ti}; });
+  if(segs){ list=[]; PORDER.forEach(function(ph){ gvSegGroups(ph).forEach(function(g){ segOf[segKey(ph,g.seg)]=g.list; g.list.forEach(function(t){ list.push({t:t,ti:getIdx(t.id)}); }); }); }); }
+  list.forEach(function(e){
+    var t=e.t, ti=e.ti;
     if(!shown(t)) return;
     if(t.phase!==lastPh){
       rowTops.push({y:y,phase:1});
@@ -6582,6 +6666,17 @@ function gvDrawChart(gc,C){
       y+=PHR; nRows++;
     }
     if(t._ph) return;   /* customer model: the gate's own row, drawn above */
+    if(segs&&segKey(t.phase,t.seg)!==lastSeg){   /* grouped by segment, like the screen */
+      lastSeg=segKey(t.phase,t.seg); rowTops.push({y:y,phase:1});
+      var sL=segOf[lastSeg], sS=gvListSummary(sL,starts), sC=segFill(t.seg), sN=t.seg||'No segment', sm=y+RH/2, sD=sL.filter(function(q){ return taskStatus(q,starts,today)===5; }).length;
+      bg+='<rect x="0" y="'+y+'" width="'+W+'" height="'+RH+'" fill="'+gvMix(sC,'#FFFFFF',0.05)+'"/><line x1="0" y1="'+(y+RH-.5)+'" x2="'+W+'" y2="'+(y+RH-.5)+'" stroke="'+X.line+'"/>';
+      var sR=gvPhaseRange(sS), sDn=sD+' of '+sL.length+' done', sx2=PL+34, sNm=fit(sN,10,600,Math.max(60,LEFT-34-tw(sR,8.5,400,true)-tw(sDn,8.5,400)-tw(String(sL.length),9,500)-40));
+      tbl+='<rect x="'+(PL+20)+'" y="'+(sm-4)+'" width="8" height="8" rx="2" fill="'+sC+'"/>'+T(sx2,sm+3.6,sNm,{fs:10,fw:600}); sx2+=tw(sNm,10,600)+7;
+      tbl+=T(sx2,sm+3.6,sL.length,{fs:9,fw:500,c:X.hint}); sx2+=tw(String(sL.length),9,500)+9; tbl+=T(sx2,sm+3.4,sR,{fs:8.5,c:X.mu,mono:true})+T(CX-8,sm+3.4,sDn,{fs:8.5,c:X.mu,a:'end'});
+      if(sS){ var sX=CX+(sS.a-1)*WW, sW=(sS.b-sS.a)*WW, sT=sX+sW+(sS.milestones?10:6), sA='start'; if(sT+tw(sN,8.5,600)>W-PR&&sX-6-tw(sN,8.5,600)>CX){ sT=sX-(sS.milestones?10:6); sA='end'; }
+        fg+=gvSegBar(sX,sW,sm,sC)+T(sT,sm+3.4,sN,{fs:8.5,fw:600,a:sA}); }
+      y+=RH; nRows++; ri=0;
+    }
     rowTops.push({y:y});
     var tnL=C?wrap(t.name,10,400,CTK-14-((t.milestone||durW(t)===0)?13:0)):null; if(C) rowH[t.id]=RH=RH1+(tnL.length-1)*12;
     var st=starts[t.id]||1, dw=durW(t), stt=C?t._st:taskStatus(t,starts,today), crit=!!critMap[t.id], mid=y+RH/2;
@@ -6751,7 +6846,7 @@ function exportPDF(cust){
       while(j+1<tops.length && tops[j+1]-start<=room){ j++; end=tops[j]; }
       if(end===start){ j=Math.min(i+1,tops.length-1); end=tops[j]; }      /* one row always fits; guard anyway */
       /* do not leave a phase heading alone at the bottom of a page */
-      if(end<L.bodyEnd && j-1>i && L.rowTops[j-1] && L.rowTops[j-1].phase){ j--; end=tops[j]; }
+      while(end<L.bodyEnd && j-1>i && L.rowTops[j-1] && L.rowTops[j-1].phase){ j--; end=tops[j]; }   /* a gate and its first segment move together */
       pages.push([start,end,false]); start=end; i=j;
     }
     /* legend goes under the last slice if it fits, else on a page of its own */

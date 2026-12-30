@@ -201,6 +201,17 @@ Present mode shows the TPAC logo.
   this one row for project cards and the weekly PDF. A timeline saved before OTR existed is marked `stale: true`
   until it is opened once. No Apps Script change is needed (it is an ordinary ganttRead / ganttWrite key).
 
+## Segments inside each gate (Dec 2026)
+The toolbar's **Segments** button groups every gate's tasks by segment (`gvSegGroups`), each with a header like a gate's: fold,
+count, dates, done / late, and a bar on the chart from its first start to its last finish.
+- View only: tasks keep their place and number in the plan, so Depends on still matches and numbers can skip inside a group.
+  Groups come in the order each segment first appears in the gate. On / off is remembered per device (`gantt3:segs`).
+- Dragging a task onto another segment (its tasks or its header) changes its segment; "+ Task" on a header adds one after the
+  segment's last task.
+- The internal Preview / PNG / PDF follows the button. The customer timeline and Due soon never group by segment.
+- Segments people add themselves get their own colours (`gvOwnSegColors`; Artwork is always pink), the same on screen and in
+  exports, and a plan's own segments stay in the lists after a reload.
+
 ## Copy steps from another project (Dec 2026)
 ⋯ menu → **Copy steps from another project…** gives the open project its own copy of another plan's tasks (`cpOpen`, `cpApply`).
 - The list holds this file's projects, the books on this device, and every timeline in the Sheet's `npd-summary` row. The

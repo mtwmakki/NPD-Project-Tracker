@@ -5219,7 +5219,7 @@ function renderTaskGrid(starts){
     h+='<td class="c-name"><div class="gv-name">'+(t.milestone?'<i class="gv-dia" title="Milestone"></i>':'')
       +(gvView==='follow'?'<span class="gv-gchip" title="'+gvEsc(PLABEL[t.phase]||t.phase)+'">'+gvEsc(gvGateShort(t.phase))+'</span>':'')
       +'<input class="gv-in" value="'+gvEsc(t.name)+'" aria-label="Task name" title="'+gvEsc(_tt||t.name)+'" onclick="event.stopPropagation()" onchange="setTaskName('+t.id+',this.value)">'
-      +(conf?'<span class="gv-conf" title="Pinned earlier than its predecessors can finish">'+gvIco('alert')+'</span>':'')
+      +(conf?'<span class="gv-conf" title="'+(t.pinDate?'Fixed to start '+gvDay(sD):'Has to start '+gvDay(sD)+' to meet the phase deadline')+', but the tasks before it are not finished then. Earliest start: '+gvDay(dateFromWeek(conf.start))+'">'+gvIco('alert')+'</span>':'')
       +'</div><button type="button" class="gv-more" title="Task details" aria-label="Task details" onclick="event.stopPropagation();openTaskDetails('+t.id+')">&#8943;</button></td>';
     /* actual mode edits the actual schedule in the same three columns; the plan shows in the tooltip */
     var aS, aDw, aSD, aFD, slipD=0;
@@ -5920,7 +5920,9 @@ function computeStarts(){
        real-world overlap the planner needs to see. */
     var pw=pinnedStartWeek(t,sd);
     if(pw!==null){
-      if(s>pw+0.01) pinConflicts[t.id]={pinned:r1(pw),needed:r1(s)};
+      /* compared by calendar day: a 5-day week over 7 days lets a task end part-way through a day, and a pin on the very
+         day the task would start anyway is not a conflict */
+      if(Math.floor((s-1)*7+0.05)>Math.floor((pw-1)*7+0.05)) pinConflicts[t.id]={pinned:r1(pw),needed:r1(s),start:s};
       s=pw;
     }
     starts[t.id]=s; t._durW=durW2;
@@ -6256,7 +6258,7 @@ function renderPanel(){
     if(isPinned) html+='<button onclick="updPinDate('+t.id+',\'\')" title="Unpin — return to dependency-driven start" style="flex:0 0 auto;padding:4px 7px;font-size:10px;font-weight:600;color:var(--text-hint);background:var(--bg-input);border:1px solid var(--border);border-radius:5px;cursor:pointer">Unpin</button>';
     html+='</div>';
     if(!isPinned) html+='<p style="font-size:10px;color:var(--text-hint);margin:3px 0 0">Currently starts '+fmtDateShort(calcStart)+' (W'+r1(starts[t.id]||1)+')</p>';
-    else if(conf) html+='<p style="font-size:10px;color:#B91C1C;font-weight:600;margin:3px 0 0">&#9888; Predecessors need W'+conf.needed+' ('+fmtDateShort(dateFromWeek(conf.needed,sdNow))+') — pin holds at W'+conf.pinned+', so work overlaps.</p>';
+    else if(conf) html+='<p style="font-size:10px;color:#B91C1C;font-weight:600;margin:3px 0 0">&#9888; Predecessors need W'+conf.needed+' ('+fmtDateShort(dateFromWeek(conf.start,sdNow))+') — pin holds at W'+conf.pinned+', so work overlaps.</p>';
     html+='</div>';
     migratePreds(t);
     var cp=t.preds||[];

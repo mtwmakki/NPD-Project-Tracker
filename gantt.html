@@ -854,7 +854,7 @@ header.hdr{display:none!important}
 .gv-segmenu>button.cur{font-weight:600;background:var(--g100)}
 .gv-segmenu .gv-sw{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
 [data-mode=present] .gv-more,[data-mode=present] #psScrim{display:none!important}
-body[data-view=dash] .tb-plan,body[data-view=dash] .tb-due,body[data-plan=cust] .tb-due,body[data-plan=follow] .tb-segs,body[data-view=dash] .tb-mode,body[data-view=dash] .zctrl,body[data-view=dash] #gvColItem,body[data-view=dash] #gvPreviewItem,body[data-view=dash] .v3menu hr.gv-ganttonly:not(.gv-exp){display:none!important}
+body[data-view=dash] .tb-plan,body[data-view=dash] .tb-due,body[data-plan=cust] .tb-due:not(.tb-segs),body[data-plan=follow] .tb-segs,body[data-view=dash] .tb-mode,body[data-view=dash] .zctrl,body[data-view=dash] #gvColItem,body[data-view=dash] #gvPreviewItem,body[data-view=dash] .v3menu hr.gv-ganttonly:not(.gv-exp){display:none!important}
 .db-rmkt{font-size:12.5px;color:var(--text-main);padding:6px 4px;overflow-wrap:anywhere;white-space:pre-wrap}
 @media print{#bookBar{display:none}}
 </style>
@@ -1653,6 +1653,11 @@ window.addEventListener('storage', function(e){
             <div class="v3-pills" role="group" aria-label="Links on the customer timeline">
               <button type="button" class="col-tog cust-links active" data-v="on" onclick="custSetLinks(true)">Arrows and Depends on</button>
               <button type="button" class="col-tog cust-links" data-v="off" onclick="custSetLinks(false)">Hidden</button>
+            </div></div>
+          <div class="v3-f"><label>Segment headers</label>
+            <div class="v3-pills" role="group" aria-label="Segment headers on the customer timeline">
+              <button type="button" class="col-tog cust-segs" data-v="on" onclick="custSetSegs(true)">Shown</button>
+              <button type="button" class="col-tog cust-segs active" data-v="off" onclick="custSetSegs(false)">Hidden</button>
             </div></div>
           <p class="v3-hint">Applies to the Customer view and its PDF. Your internal timeline always shows exact dates.</p>
         </section>
@@ -4564,7 +4569,7 @@ function undoState(){
     f:{iDate:undoField('iDate'),iDelivery:undoField('iDelivery'),iCust:undoField('iCust'),
        iProj:undoField('iProj'),iRef:undoField('iRef'),iPrep:undoField('iPrep')},
     curStatus:curStatus,
-    cust:{dates:gvCust.dates,links:gvCust.links,hideG:gvCust.hideG,plan:gvCust.plan},   /* not the sent dates: undo never forgets what the customer was sent */
+    cust:{dates:gvCust.dates,links:gvCust.links,segs:gvCust.segs,hideG:gvCust.hideG,plan:gvCust.plan},   /* not the sent dates: undo never forgets what the customer was sent */
     book:book?{customer:book.customer,nextMeeting:book.nextMeeting,lastMeeting:book.lastMeeting}:null
   });
 }
@@ -4602,7 +4607,7 @@ function undoApply(snap){
     notes=s.notes; scheduleMode=s.scheduleMode; activeLogo=s.activeLogo;
     Object.keys(s.f||{}).forEach(function(k){ var el=document.getElementById(k); if(el) el.value=s.f[k]; });
     if(s.curStatus) curStatus=s.curStatus;
-    if(s.cust){ gvCust.dates=s.cust.dates; gvCust.links=s.cust.links!==false; gvCust.hideG=s.cust.hideG||{}; gvCust.plan=s.cust.plan; }
+    if(s.cust){ gvCust.dates=s.cust.dates; gvCust.links=s.cust.links!==false; gvCust.segs=!!s.cust.segs; gvCust.hideG=s.cust.hideG||{}; gvCust.plan=s.cust.plan; }
     if(s.book&&book){
       var nowIso=new Date().toISOString();
       book.nextMeeting=s.book.nextMeeting||''; book.nextMeetingAt=nowIso;
@@ -4811,6 +4816,7 @@ function currentPhaseForAdd(){
    a segment that comes back later in the gate says "part 2 of 5". Remembered on this device; the internal PDF / PNG follows it. ---- */
 var GV_SEGS=(function(){ try{ return localStorage.getItem('gantt3:segs')==='1'; }catch(e){ return false; } })(), segCollapsed={};
 function toggleSegs(){
+  if(gvView==='cust'){ custSetSegs(!gvCust.segs); return; }   /* the customer timeline has its own switch, saved with the plan */
   GV_SEGS=!GV_SEGS; try{ localStorage.setItem('gantt3:segs',GV_SEGS?'1':'0'); }catch(e){}
   renderWorkingView(); renderGantt();
 }
@@ -4818,9 +4824,9 @@ function segKey(g){ return 's'+g.list[0].id; }
 function segOpen(id){ var t=getById(id); if(t) gvSegGroups(t.phase).forEach(function(g){ if(g.list.indexOf(t)>=0) segCollapsed[segKey(g)]=false; }); }
 function toggleSegCollapse(ph,i){ var g=gvSegGroups(ph)[i]; if(!g) return; segCollapsed[segKey(g)]=!segCollapsed[segKey(g)]; renderWorkingView(); }
 /* One gate's tasks cut where the segment changes: [{seg, list, part, parts, all}]; all = the segment's tasks in every part */
-function gvSegGroups(ph){
+function gvSegGroups(ph,rows){
   var out=[], all={}, g=null;
-  tasks.forEach(function(t){ if(t.phase!==ph) return; var sg=t.seg||'', k='s:'+sg;
+  (rows||tasks).forEach(function(t){ if(t.phase!==ph||t._ph) return; var sg=t.seg||'', k='s:'+sg;
     if(!g||g.seg!==sg){ g={seg:sg,list:[],all:all[k]=all[k]||{n:0,list:[]}}; g.part=++g.all.n; out.push(g); }
     g.list.push(t); g.all.list.push(t); });
   out.forEach(function(x){ x.parts=x.all.n; x.all=x.all.list; }); return out;
@@ -4863,7 +4869,7 @@ function gvRows(){
    A task's own choice is t.cust (true / false); without one, milestones are shown and other tasks are not. */
 var gvView='plan', gvCust=custNorm(null);
 function custNorm(c){ c=c&&typeof c==='object'?c:{}; var o=function(x){ return x&&typeof x==='object'?x:{}; };
-  return {dates:c.dates==='weeks'?'weeks':'exact', links:c.links!==false, hideG:o(c.hideG), plan:+c.plan||1, live:!!c.live,
+  return {dates:c.dates==='weeks'?'weeks':'exact', links:c.links!==false, segs:!!c.segs, hideG:o(c.hideG), plan:+c.plan||1, live:!!c.live,
     sent:c.sent&&c.sent.on?{on:c.sent.on,plan:+c.sent.plan||1,t:o(c.sent.t),g:o(c.sent.g)}:null}; }
 function setPlanView(v){
   gvView=v==='follow'||v==='cust'?v:'plan';
@@ -4875,7 +4881,7 @@ function setPlanView(v){
   else if(gvView==='follow'){ var tw=document.getElementById('gvTableWrap'); if(tw) tw.scrollTop=0; gvScrollToday(); }
 }
 function syncPlanPills(starts){
-  var sb=document.getElementById('segBtn'); if(sb){ sb.classList.toggle('on',GV_SEGS); sb.setAttribute('aria-pressed',GV_SEGS); }
+  var sb=document.getElementById('segBtn'); if(sb){ var sOn=gvView==='cust'?gvCust.segs:GV_SEGS; sb.classList.toggle('on',sOn); sb.setAttribute('aria-pressed',sOn); }
   [['pvPlan',gvView!=='cust'],['pvCust',gvView==='cust'],['pvFollow',gvView==='follow']].forEach(function(p){ var b=document.getElementById(p[0]); if(b){ b.classList.toggle('on',p[1]); b.setAttribute('aria-pressed',p[1]); } });
   document.body.dataset.plan=gvView;
   var n=custSentOk()&&!gvCust.live?custMoves(starts).length:0, bd=document.getElementById('pvMoved');
@@ -4987,6 +4993,10 @@ function custModel(){
   if(!C.tasks.length) return C;
   var no=0; C.tasks.forEach(function(t){ if(!t._ph) t._no=++no; });
   if(gvCust.links) custLinks(C);
+  /* segment headers: only the tasks the customer sees count, with the dates they see; no totals or late counts */
+  C.segAt={}; if(gvCust.segs) for(var sp in C.phases) gvSegGroups(sp,C.tasks).forEach(function(g){ var l=g.list;
+    g._s=l.reduce(function(m,t){ return t._s<m?t._s:m; },l[0]._s); g._f=l.reduce(function(m,t){ return t._f>m?t._f:m; },l[0]._f); g._st=st5(l.map(function(t){ return getById(t.id); }));
+    C.segAt[l[0].id]=g; });
   /* the calendar starts on the Monday of the first date */
   var min=C.tasks.reduce(function(m,t){ return t._s<m?t._s:m; },C.tasks[0]._s), m0=parseDateLocal(min);
   C.sd=new Date(m0.getFullYear(),m0.getMonth(),m0.getDate()-(m0.getDay()+6)%7);
@@ -5041,9 +5051,10 @@ function custToggleGate(ph){ if(gvCust.hideG[ph]) delete gvCust.hideG[ph]; else 
 function custReset(){ gvCust.hideG={}; tasks.forEach(function(t){ delete t.cust; }); custChanged(); }
 function custSetDates(m){ gvCust.dates=m==='weeks'?'weeks':'exact'; syncCustSettings(); custChanged(); }
 function custSetLinks(on){ gvCust.links=!!on; syncCustSettings(); custChanged(); }
+function custSetSegs(on){ gvCust.segs=!!on; syncCustSettings(); custChanged(); }
 function custUseLive(on){ gvCust.live=!!on; custChanged(); }
 function custChanged(){ syncPlanPills(); if(gvView==='cust') renderCustView(); ganttAutoSave(); }
-function syncCustSettings(){ [['.cust-dates',gvCust.dates],['.cust-links',gvCust.links?'on':'off']].forEach(function(x){
+function syncCustSettings(){ [['.cust-dates',gvCust.dates],['.cust-links',gvCust.links?'on':'off'],['.cust-segs',gvCust.segs?'on':'off']].forEach(function(x){
   document.querySelectorAll(x[0]).forEach(function(b){ var on=b.getAttribute('data-v')===x[1]; b.classList.toggle('active',on); b.setAttribute('aria-pressed',on); }); }); }
 /* the PDF or picture was made: these are now the customer's dates. Tasks added since the last send get theirs too. */
 function custMarkSent(msg){
@@ -6646,11 +6657,11 @@ function gvDrawChart(gc,C){
   var wrap=function(t,fs,fw,max){ var out=[], cur=''; String(t).trim().split(/\s+/).forEach(function(w){ var n=cur?cur+' '+w:w; if(cur&&tw(n,fs,fw)>max){ out.push(cur); cur=w; } else cur=n; }); out.push(cur);
     if(out.length>3) out=out.slice(0,2).concat(out.slice(2).join(' ')); return out.map(function(l){ return fit(l,fs,fw,max); }); };
   var RH1=RH, PHR1=PHR, rowH={};
-  /* customer chart: a gate shows its status and dates in the same columns as the tasks */
-  var custGateCells=function(g){ var cx=PL+CID+CTK, m=y+PHR/2; CK.forEach(function(c){
-    if(c[0]==='status') tbl+=chip(g._st,cx,c[2],m); else if(c[0]==='gvPred') tbl+=T(cx+4,m+3.4,fit(C.dep(g)||'–',9.5,600,c[2]-6),{fs:9.5,fw:600}); else tbl+=T(cx+4,m+3.4,C.fmt(c[0]==='gvStart'?g._s:g._f),{fs:9.5,fw:600,mono:true}); cx+=c[2]; }); };
+  /* customer chart: a gate or segment shows its status and dates in the same columns as the tasks */
+  var custGateCells=function(g,m){ var cx=PL+CID+CTK; CK.forEach(function(c){
+    if(c[0]==='status') tbl+=chip(g._st,cx,c[2],m); else if(c[0]==='gvPred'){ if(g._ph) tbl+=T(cx+4,m+3.4,fit(C.dep(g)||'–',9.5,600,c[2]-6),{fs:9.5,fw:600}); } else tbl+=T(cx+4,m+3.4,C.fmt(c[0]==='gvStart'?g._s:g._f),{fs:9.5,fw:600,mono:true}); cx+=c[2]; }); };
   var y=y0+HH, bg='', grid='', tbl='', fg='', bpos={}, lastPh=null, ri=0, used={}, nRows=0, rowTops=[];
-  var segAt={}; if(!C&&GV_SEGS) PORDER.forEach(function(ph){ gvSegGroups(ph).forEach(function(g){ segAt[g.list[0].id]=g; }); });
+  var segAt=C?C.segAt||{}:{}; if(!C&&GV_SEGS) PORDER.forEach(function(ph){ gvSegGroups(ph).forEach(function(g){ segAt[g.list[0].id]=g; }); });
   tasks.forEach(function(t,ti){
     if(!shown(t)) return;
     if(t.phase!==lastPh){
@@ -6661,7 +6672,7 @@ function gvDrawChart(gc,C){
       bg+='<rect x="0" y="'+y+'" width="'+W+'" height="'+PHR+'" fill="'+gvMix(pc,'#FFFFFF',0.09)+'"/><line x1="0" y1="'+(y+PHR-.5)+'" x2="'+W+'" y2="'+(y+PHR-.5)+'" stroke="'+X.line+'"/>';
       var rng=sum&&!C?gvPhaseRange(sum):'', rngW=rng?tw(rng,8.5,400,true):0, cntW=tw(String(cnt),9.5,500);
       var nmTx=C?nmL[0]:fit(nm,10.5,600,LEFT-24-cntW-rngW-26);
-      if(C) custGateCells(t);
+      if(C) custGateCells(t,mid);
       tbl+='<rect x="'+(PL+8)+'" y="'+(mid-4)+'" width="8" height="8" rx="2" fill="'+pc+'"/>'+(C?nmL.map(function(l,li){ return T(PL+22,mid+3.8+(li-(nmL.length-1)/2)*13,l,{fs:10.5,fw:600}); }).join(''):T(PL+22,mid+3.8,nmTx,{fs:10.5,fw:600}));
       var nx=PL+22+tw(nmTx,10.5,600)+8; tbl+=T(nx,mid+3.8,cnt,{fs:9.5,fw:500,c:X.hint}); nx+=cntW+10;
       if(rng) tbl+=T(nx,mid+3.5,rng,{fs:8.5,c:X.mu,mono:true});
@@ -6674,14 +6685,17 @@ function gvDrawChart(gc,C){
     var sg=segAt[t.id];
     if(sg){   /* the segment changes here: a header, like the screen */
       rowTops.push({y:y,phase:1});
-      var sL=sg.list, sS=gvListSummary(sL,starts), sC=segFill(t.seg), sN=t.seg||'No segment', sm=y+RH/2, sDone=function(l){ return l.filter(function(q){ return taskStatus(q,starts,today)===5; }).length+' of '+l.length; }, sP=sg.parts>1?'part '+sg.part+' of '+sg.parts:'';
-      bg+='<rect x="0" y="'+y+'" width="'+W+'" height="'+RH+'" fill="'+gvMix(sC,'#FFFFFF',0.05)+'"/><line x1="0" y1="'+(y+RH-.5)+'" x2="'+W+'" y2="'+(y+RH-.5)+'" stroke="'+X.line+'"/>';
+      var sL=sg.list, sS=gvListSummary(sL,starts), sC=segFill(t.seg), sN=t.seg||(C?'Other tasks':'No segment'), sNL=C?wrap(sN,10,600,CID+CTK-44):null, SH=C?RH1+(sNL.length-1)*12:RH, sm=y+SH/2, sDone=function(l){ return l.filter(function(q){ return taskStatus(q,starts,today)===5; }).length+' of '+l.length; }, sP=sg.parts>1?'part '+sg.part+' of '+sg.parts:'';
+      bg+='<rect x="0" y="'+y+'" width="'+W+'" height="'+SH+'" fill="'+gvMix(sC,'#FFFFFF',0.05)+'"/><line x1="0" y1="'+(y+SH-.5)+'" x2="'+W+'" y2="'+(y+SH-.5)+'" stroke="'+X.line+'"/>';
+      if(C){ custGateCells(sg,sm); tbl+='<rect x="'+(PL+20)+'" y="'+(sm-4)+'" width="8" height="8" rx="2" fill="'+sC+'"/>'+sNL.map(function(l,li){ return T(PL+34,sm+3.6+(li-(sNL.length-1)/2)*12,l,{fs:10,fw:600}); }).join(''); }
+      else {
       var sR=gvPhaseRange(sS), sDn=sDone(sL)+' done'+(sP?' · total '+sDone(sg.all):''), sx2=PL+34, sNm=fit(sN,10,600,Math.max(60,LEFT-34-tw(sR,8.5,400,true)-tw(sDn,8.5,400)-tw(gvTasksN(sL.length),8.5,400)-(sP?tw(sP,8.5,400)+7:0)-40));
       tbl+='<rect x="'+(PL+20)+'" y="'+(sm-4)+'" width="8" height="8" rx="2" fill="'+sC+'"/>'+T(sx2,sm+3.6,sNm,{fs:10,fw:600}); sx2+=tw(sNm,10,600)+7; if(sP){ tbl+=T(sx2,sm+3.5,sP,{fs:8.5,c:X.mu}); sx2+=tw(sP,8.5,400)+7; }
       tbl+=T(sx2,sm+3.5,gvTasksN(sL.length),{fs:8.5,c:X.mu}); sx2+=tw(gvTasksN(sL.length),8.5,400)+9; tbl+=T(sx2,sm+3.4,sR,{fs:8.5,c:X.mu,mono:true})+T(CX-8,sm+3.4,sDn,{fs:8.5,c:X.mu,a:'end'});
+      }
       if(sS){ var sX=CX+(sS.a-1)*WW, sW=(sS.b-sS.a)*WW, sT=sX+sW+(sS.milestones?10:6), sA='start'; if(sT+tw(sN,8.5,600)>W-PR&&sX-6-tw(sN,8.5,600)>CX){ sT=sX-(sS.milestones?10:6); sA='end'; }
         fg+=gvSegBar(sX,sW,sm,sC)+T(sT,sm+3.4,sN,{fs:8.5,fw:600,a:sA}); }
-      y+=RH; nRows++; ri=0;
+      y+=SH; nRows++; if(!C) ri=0;
     }
     rowTops.push({y:y});
     var tnL=C?wrap(t.name,10,400,CTK-14-((t.milestone||durW(t)===0)?13:0)):null; if(C) rowH[t.id]=RH=RH1+(tnL.length-1)*12;
@@ -6753,7 +6767,7 @@ function gvDrawChart(gc,C){
 
   /* ---- footer: notes on the left, legend on the right (wraps) ---- */
   var leg=[];
-  SEGMENTS.concat(['']).forEach(function(sg){ if(used['s:'+sg]) leg.push({k:'sw',c:segFill(sg),t:sg||'No segment'}); });
+  SEGMENTS.concat(['']).forEach(function(sg){ if(used['s:'+sg]) leg.push({k:'sw',c:segFill(sg),t:sg||(C&&gvCust.segs?'Other tasks':'No segment')}); });
   if(used.ms) leg.push({k:'ms',t:'Milestone'}); if(used.late) leg.push({k:'late',t:'Late'}); if(used.crit) leg.push({k:'crit',t:'Critical path'});
   if(used.base) leg.push({k:'base',t:'Baseline plan'}); if(used.today) leg.push({k:'today',t:'Today'});
   leg.forEach(function(it){ it.w=16+tw(it.t,9,400); });

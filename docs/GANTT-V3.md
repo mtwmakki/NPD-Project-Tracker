@@ -223,6 +223,13 @@ done / late and a bar on the chart.
   the plan (`custView.segs`) and off by default. Its headers count only the tasks the customer sees, and show the name, status,
   dates and bar: no totals, "part 2 of 5" or late counts. A task without a segment comes under "Other tasks".
 
+## Delays and fixed dates (Dec 2026)
+- A task's Delay (`lag`, whole weeks after the tasks before it) shows in Depends on as "41 +2w". Its start date's calendar says
+  how long it is and can remove it. The SOP template gives every T1, T2 and T3 trial at the moldmaker a 2-week delay after the
+  review before it.
+- A fixed (pinned) start is flagged only when it falls on an earlier calendar day than the task can start. The warning gives the
+  reason, delay included, and the earliest start (`gvConfText`).
+
 ## Copy steps from another project (Dec 2026)
 ⋯ menu → **Copy steps from another project…** gives the open project its own copy of another plan's tasks (`cpOpen`, `cpApply`).
 - The list holds this file's projects, the books on this device, and every timeline in the Sheet's `npd-summary` row. The

@@ -1156,7 +1156,7 @@ body,body.dark{background:transparent!important;color:var(--tx)}
 .gv-dp .dp-q button:hover{background:var(--sel)}
 .gv-dp .dp-f{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:10px;font:400 12.5px/16px var(--fb);color:var(--mu)}
 .gv-dp .dp-f b{color:var(--tx);font-weight:600}
-.gv-dp .dp-clr{border:0;background:transparent;color:var(--ac);font:600 12.5px/1 var(--fb);cursor:pointer;padding:6px 8px;border-radius:8px}
+.gv-dp .dp-clr{white-space:nowrap;border:0;background:transparent;color:var(--ac);font:600 12.5px/1 var(--fb);cursor:pointer;padding:6px 8px;border-radius:8px}
 .gv-dp .dp-clr:hover{background:var(--hover)}
 @media (max-width:760px){ .gv-legend{margin:-4px 12px 12px} }
 @media (prefers-reduced-motion: reduce){ #gvTbl *{transition:none!important} }
@@ -5147,12 +5147,22 @@ function gvDateBtn(id,field,d,opts){
     +' aria-label="'+gvEsc((opts.label||'Date')+': '+gvDayLong(d)+'. Change')+'" onclick="event.stopPropagation();gvDpOpen(event,'+id+',\''+field+'\',this)">'
     +(opts.pin?gvIco('pin'):'')+'<span>'+gvDay(d)+'</span></button>';
 }
+/* a wait (lag) after the tasks before it: "+2w" in the cell, "2 weeks" in words */
+function gvLagShort(t){ var n=+t.lag||0; return n?' '+(n>0?'+':'−')+Math.abs(n)+'w':''; }
+function gvLagWords(t){ var n=Math.abs(+t.lag||0); return n+' week'+(n===1?'':'s'); }
+/* why a fixed start is flagged, in words */
+function gvConfText(t,conf,sD){
+  var p=gvPredText(t,getIdx(t.id)), nums=p.none?'':p.nums, who=nums?(/,/.test(nums)?'tasks ':'task ')+nums:'the tasks before it';
+  return (t.pinDate?'Fixed to start '+gvDay(sD):'Has to start '+gvDay(sD)+' to meet the phase deadline')
+    +((+t.lag||0)>0?', but this task has a '+gvLagWords(t).replace(/s$/,'').replace(' ','-')+' delay after '+who:', but the tasks before it are not finished then')
+    +'. Earliest start: '+gvDay(dateFromWeek(conf.start));
+}
 function gvPredText(t,idx){
   var raw=gvPredLabel(t,idx);
   if(raw==='—') return {txt:'None',none:true,title:'No dependency: click to set one'};
   var auto=/\(auto\)/.test(raw), nums=raw.replace(/\s*\(auto\)/,'').replace(/#/g,'');
   var names=nums.split(/,\s*/).map(function(n){ var tk=tasks[+n-1]; return tk?n+' '+tk.name:n; }).join(', ');
-  return {txt:nums+(auto?' auto':''),auto:auto,title:(auto?'Follows the task before it: ':'Waits for: ')+names};
+  return {txt:nums+gvLagShort(t)+(auto?' auto':''),nums:nums,auto:auto,title:(auto?'Follows the task before it: ':'Waits for: ')+names+((+t.lag||0)?((+t.lag>0)?'. Then a delay of ':'. Starts earlier by ')+gvLagWords(t):'')};
 }
 
 function renderTaskGrid(starts){
@@ -5219,7 +5229,7 @@ function renderTaskGrid(starts){
     h+='<td class="c-name"><div class="gv-name">'+(t.milestone?'<i class="gv-dia" title="Milestone"></i>':'')
       +(gvView==='follow'?'<span class="gv-gchip" title="'+gvEsc(PLABEL[t.phase]||t.phase)+'">'+gvEsc(gvGateShort(t.phase))+'</span>':'')
       +'<input class="gv-in" value="'+gvEsc(t.name)+'" aria-label="Task name" title="'+gvEsc(_tt||t.name)+'" onclick="event.stopPropagation()" onchange="setTaskName('+t.id+',this.value)">'
-      +(conf?'<span class="gv-conf" title="'+(t.pinDate?'Fixed to start '+gvDay(sD):'Has to start '+gvDay(sD)+' to meet the phase deadline')+', but the tasks before it are not finished then. Earliest start: '+gvDay(dateFromWeek(conf.start))+'">'+gvIco('alert')+'</span>':'')
+      +(conf?'<span class="gv-conf" title="'+gvEsc(gvConfText(t,conf,sD))+'">'+gvIco('alert')+'</span>':'')
       +'</div><button type="button" class="gv-more" title="Task details" aria-label="Task details" onclick="event.stopPropagation();openTaskDetails('+t.id+')">&#8943;</button></td>';
     /* actual mode edits the actual schedule in the same three columns; the plan shows in the tooltip */
     var aS, aDw, aSD, aFD, slipD=0;
@@ -5300,7 +5310,7 @@ var GV_DP=null;   /* the open date picker: {y, m, sel, has, anchor, quick:[[labe
 /* One calendar for every date in the Gantt (tasks, meetings, asks, lists). onPick gets 'YYYY-MM-DD'. */
 function gvDpShow(anchor,iso,opts){
   opts=opts||{}; var d=parseDateLocal(iso), has=!!d; if(!d) d=stToday();
-  GV_DP={y:d.getFullYear(),m:d.getMonth(),sel:d,has:has,anchor:anchor,quick:opts.quick||[],note:opts.note||'',clear:opts.clear||null,onPick:opts.onPick||function(){}};
+  GV_DP={y:d.getFullYear(),m:d.getMonth(),sel:d,has:has,anchor:anchor,quick:opts.quick||[],note:opts.note||'',clear:opts.clear||null,more:opts.more||null,onPick:opts.onPick||function(){}};
   gvDpRender();
 }
 /* quick picks around a date: kind 'start' | 'finish' | 'due' */
@@ -5323,14 +5333,15 @@ function gvDpOpen(ev,id,field,btn){
   ev.stopPropagation();
   var t=getById(id); if(!t) return;
   var cur=gvDpValue(t,field); if(!cur||isNaN(cur.getTime())) cur=stToday();
-  var q, note='', clear=null;
+  var q, note='', clear=null, more=null;
   if(field==='start'||field==='astart') q=gvDpQuick('start',cur);
   else q=gvDpQuick('finish',cur,[['Same as start',toISODate(gvDpValue(t,field==='finish'?'start':'astart'))]]);
-  if(field==='start'){ note=t.pinDate?'pinned to this date':'follows its predecessors'; if(t.pinDate) clear={label:'Unpin',fn:function(){ setTaskStart(id,''); }}; }
+  if(field==='start'){ note=t.pinDate?'pinned to this date':'follows its predecessors'; if(t.pinDate) clear={label:'Unpin',fn:function(){ setTaskStart(id,''); }};
+    if(+t.lag){ note+=' &middot; '+(t.lag>0?gvLagWords(t)+' delay':gvLagWords(t)+' overlap'); more={label:t.lag>0?'Remove delay':'Remove overlap',fn:function(){ setTaskLag(id,0); }}; } }
   else if(field==='finish') note=gvLenText(t)+' after the start';
   else if(field==='astart'){ note=t.actPin?'actual start':'follows the links'; if(t.actPin) clear={label:'Clear',fn:function(){ setTaskActStart(id,''); }}; }
   else note='actual finish';
-  gvDpShow(btn,toISODate(cur),{quick:q,note:note,clear:clear,onPick:function(iso){
+  gvDpShow(btn,toISODate(cur),{quick:q,note:note,clear:clear,more:more,onPick:function(iso){
     if(field==='start') setTaskStart(id,iso); else if(field==='finish') setTaskFinish(id,iso);
     else if(field==='astart') setTaskActStart(id,iso); else setTaskActFinish(id,iso);
   }});
@@ -5347,13 +5358,13 @@ function gvDpRender(){
   }
   h+='</div>';
   if(P.quick.length) h+='<div class="dp-q">'+P.quick.map(function(x){ return '<button type="button" onclick="gvDpPick(\''+x[1]+'\')">'+x[0]+'</button>'; }).join('')+'</div>';
-  h+='<div class="dp-f"><span>'+(P.has?'<b>'+gvDayLong(P.sel)+'</b>':'No date yet')+(P.note?' &middot; '+P.note:'')+'</span>'+(P.clear?'<button type="button" class="dp-clr" onclick="gvDpClear()">'+P.clear.label+'</button>':'')+'</div>';
+  h+='<div class="dp-f"><span>'+(P.has?'<b>'+gvDayLong(P.sel)+'</b>':'No date yet')+(P.note?' &middot; '+P.note:'')+'</span>'+(P.more?'<button type="button" class="dp-clr" onclick="gvDpClear(1)">'+P.more.label+'</button>':'')+(P.clear?'<button type="button" class="dp-clr" onclick="gvDpClear()">'+P.clear.label+'</button>':'')+'</div>';
   m.innerHTML='<div class="dp-in">'+h+'</div>'; gvPopAt(m,P.anchor);
   var f=m.querySelector('.dp-d.sel')||m.querySelector('.dp-d.td'); if(f) f.focus({preventScroll:true});
 }
 function gvDpMove(k){ var P=GV_DP; if(!P) return; P.m+=k; if(P.m<0){ P.m=11; P.y--; } if(P.m>11){ P.m=0; P.y++; } gvDpRender(); }
 function gvDpPick(iso){ var P=GV_DP; if(!P) return; GV_DP=null; v3CloseMenus(); if(iso) P.onPick(iso); }
-function gvDpClear(){ var P=GV_DP; if(!P||!P.clear) return; GV_DP=null; v3CloseMenus(); P.clear.fn(); }
+function gvDpClear(more){ var P=GV_DP, a=P&&(more?P.more:P.clear); if(!a) return; GV_DP=null; v3CloseMenus(); a.fn(); }
 /* arrow keys move through the calendar, Enter picks (buttons already pick on Enter / Space) */
 document.addEventListener('keydown',function(e){
   var m=document.getElementById('gvDp'); if(!m||!m.classList.contains('open')||!GV_DP) return;

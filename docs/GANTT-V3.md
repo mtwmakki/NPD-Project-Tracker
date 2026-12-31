@@ -218,7 +218,10 @@ done / late and a bar on the chart.
 - On / off is remembered per device (`gantt3:segs`).
 - Dragging a task among another segment's tasks, or onto its header, changes its segment. "+ Task" on a header adds one at the
   end of that part.
-- The internal Preview / PNG / PDF follows the button. The customer timeline and Due soon never show segment headers.
+- The internal Preview / PNG / PDF follows the button. Due soon never shows segment headers.
+- The customer timeline has its own switch (the same button in Customer view, or Project settings › Customer timeline), saved with
+  the plan (`custView.segs`) and off by default. Its headers count only the tasks the customer sees, and show the name, status,
+  dates and bar: no totals, "part 2 of 5" or late counts. A task without a segment comes under "Other tasks".
 
 ## Copy steps from another project (Dec 2026)
 ⋯ menu → **Copy steps from another project…** gives the open project its own copy of another plan's tasks (`cpOpen`, `cpApply`).
